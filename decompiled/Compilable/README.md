@@ -73,7 +73,7 @@ mingw32-make -C decompiled/Compilable test
 
 ---
 
-## Routine Inventory (136 Mapped Routines)
+## Routine Inventory (141 Mapped Routines)
 
 | Virtual Address | File Path | Subsystem | Function Name / Description |
 | :--- | :--- | :--- | :--- |
@@ -94,8 +94,13 @@ mingw32-make -C decompiled/Compilable test
 | `0x004025d0` | [`audio/bgm_manager.c`](audio/bgm_manager.c) | Audio | Master track selector & stage randomizer |
 | `0x00402810` | [`audio/sound_play.c`](audio/sound_play.c) | Audio | Master sound effects volume attenuator |
 | `0x004028a0` | [`app/replay_notify.c`](app/replay_notify.c) | App | Recording screen HUD notifications & volume (includes `0x00402980` compat alias) |
+| `0x00402a60` | [`net/net_init.c`](net/net_init.c) | Network | Public vs RFC1918/loopback IPv4 string filter |
 | `0x00402ad0` | [`net/net_init.c`](net/net_init.c) | Network | Local IP address & adapter resolution helper |
 | `0x00402b60` | [`net/net_init.c`](net/net_init.c) | Network | WinSock initialization & socket setup (includes `0x00402b80` compat alias) |
+| `0x00402d70` | [`net/net_session.c`](net/net_session.c) | Network | Network exit notice sender, socket close & WinSock teardown |
+| `0x00402ec0` | [`net/net_session.c`](net/net_session.c) | Network | Async socket message dispatcher & `FD_ACCEPT` PRNG/slot handshake |
+| `0x004031b0` | [`net/net_lobby_input.c`](net/net_lobby_input.c) | Network | Lobby IP address text input state constructor |
+| `0x004031d0` | [`net/net_lobby_input.c`](net/net_lobby_input.c) | Network | Lobby IP address text entry key message handler |
 | `0x00403270` | [`gameplay/teleport.c`](gameplay/teleport.c) | Gameplay | Rudolf teleportation targeting logic |
 | `0x004034e0` | [`core/abs.c`](core/abs.c) | Core | Fast integer absolute value computation |
 | `0x004034f0` | [`gameplay/ai_process.c`](gameplay/ai_process.c) | Gameplay | AI combat dodge / evasive roll maneuver & defense |
