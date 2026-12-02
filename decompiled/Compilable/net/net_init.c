@@ -1,22 +1,22 @@
 #include "legacy_types.h"
 #include "legacy_globals.h"
 #include "legacy_signatures.h"
+#ifdef _WIN32
 #include <windows.h>
 #include <winsock.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
 /*
- * Function: InitWinSock & Host Socket Initialization
- * Original Virtual Address: 0x00402B60 (FUN_00402b60) & 0x00402AD0 (FUN_00402ad0)
- *
- * Description: Initializes WinSock 1.1, resolves local hostname and IP addresses,
- * formats local IP strings via FUN_00402ad0, initializes local address structure
- * (0x0044f260, port 5000) and default connect/host structure (0x0044f58c, port 12345),
- * creates the TCP stream socket (0x0044f1b4), and registers WSAAsyncSelect with
- * WM_USER + 1 (0x401) for FD_ACCEPT | FD_CONNECT | FD_CLOSE (0x38).
+ * Function: WinSock Initialization, IP Classification & Host Socket Setup
+ * Original Virtual Addresses:
+ *   - 0x00402A60 (FUN_00402a60 / net_is_public_ipv4)
+ *   - 0x00402AD0 (FUN_00402ad0 / net_select_local_ip)
+ *   - 0x00402B60 (FUN_00402b60 / net_init)
  */
 
+#ifdef _WIN32
 #define LF2_WM_NET_EVENT (WM_USER + 1) /* 0x401 */
 #define LF2_ASYNC_EVENTS 0x38          /* FD_ACCEPT (0x08) | FD_CONNECT (0x10) | FD_CLOSE (0x20) */
 #define LF2_LOCAL_PORT   5000
@@ -25,7 +25,30 @@
 SOCKET g_listen_socket = INVALID_SOCKET;
 struct sockaddr_in g_local_addr = {0};
 struct sockaddr_in g_remote_addr = {0};
+#else
+uintptr_t g_listen_socket = 0;
+#endif
 char g_local_ip[64] = {0};
+
+// FUNCTION: LF2 0x00402a60
+int FUN_00402a60(const char *ip_str)
+{
+    if (!ip_str) {
+        return 1;
+    }
+    if (ip_str[0] == '1') {
+        char c1 = ip_str[1];
+        if ((c1 == '0' && ip_str[2] == '.') ||
+            (c1 == '9' && ip_str[2] == '2' && ip_str[3] == '.' &&
+             ip_str[4] == '1' && ip_str[5] == '6' && ip_str[6] == '8') ||
+            (c1 == '6' && ip_str[2] == '9' && ip_str[3] == '.' &&
+             ip_str[4] == '2' && ip_str[5] == '5' && ip_str[6] == '4') ||
+            (c1 == '2' && ip_str[2] == '7')) {
+            return 0;
+        }
+    }
+    return 1;
+}
 
 // FUNCTION: LF2 0x00402ad0
 int FUN_00402ad0(char **addr_list)
@@ -33,6 +56,7 @@ int FUN_00402ad0(char **addr_list)
     if (!addr_list || !addr_list[0]) return 0;
 
     int best_idx = 0;
+#ifdef _WIN32
     for (int i = 0; addr_list[i] != NULL && i < 5; ++i) {
         struct in_addr addr;
         memcpy(&addr, addr_list[i], sizeof(struct in_addr));
@@ -42,19 +66,22 @@ int FUN_00402ad0(char **addr_list)
                 strncpy(g_local_ip, ip_str, sizeof(g_local_ip) - 1);
                 g_local_ip[sizeof(g_local_ip) - 1] = '\0';
             }
-            if (strcmp(ip_str, "127.0.0.1") != 0) {
+            if (FUN_00402a60(ip_str) != 0) {
                 best_idx = i;
                 strncpy(g_local_ip, ip_str, sizeof(g_local_ip) - 1);
                 g_local_ip[sizeof(g_local_ip) - 1] = '\0';
+                break;
             }
         }
     }
+#endif
     return best_idx;
 }
 
 // FUNCTION: LF2 0x00402b60
 int func_00402b60_net_init(HWND hwnd)
 {
+#ifdef _WIN32
     WSADATA wsa_data;
     char hostname[256];
     struct hostent *host_entry;
@@ -89,6 +116,8 @@ int func_00402b60_net_init(HWND hwnd)
     g_local_addr.sin_port = htons(LF2_LOCAL_PORT);
 
     /* 0x00402C5D: socket(AF_INET=2, SOCK_STREAM=1, IPPROTO_TCP=6) */
+    g_listen_socket = 0;
+    DAT_0044f1b0 = 0;
     g_listen_socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (g_listen_socket == INVALID_SOCKET) {
         MessageBoxA((HWND)0, "socket()", "Error", 0);
@@ -106,9 +135,14 @@ int func_00402b60_net_init(HWND hwnd)
     g_remote_addr.sin_family = AF_INET;
     g_remote_addr.sin_addr.s_addr = *(u_long *)host_entry->h_addr_list[ip_idx];
     g_remote_addr.sin_port = htons(LF2_DEFAULT_PORT);
+    DAT_0044f1ae = 0;
     DAT_0044f1af = 0;
 
     return 1;
+#else
+    (void)hwnd;
+    return 0;
+#endif
 }
 
 // COMPAT: LF2 0x00402b80

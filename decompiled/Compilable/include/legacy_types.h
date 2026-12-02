@@ -677,6 +677,19 @@ typedef struct lf2_joy_slot {
 
 _Static_assert(sizeof(lf2_joy_slot_t) == 0x30, "lf2_joy_slot_t must be 48 bytes");
 
+// 12. Network Lobby IP Text Input State (0x00458440..0x00458577)
+// Size: 0x138 (312 bytes)
+typedef struct lf2_net_lobby_input {
+    int32_t         active;                       // 0x000 (DAT_00458440: 1 while typing IP)
+    char            text[300];                    // 0x004 - 0x130 (typed IP/host string)
+    int32_t         cursor;                       // 0x130 (dword index 0x4c: length / cursor)
+    int32_t         key_count;                    // 0x134 (dword index 0x4d: accepted keystrokes)
+} lf2_net_lobby_input_t;
+
+_Static_assert(sizeof(lf2_net_lobby_input_t) == 0x138, "lf2_net_lobby_input_t must be 312 bytes");
+_Static_assert(offsetof(lf2_net_lobby_input_t, cursor) == 0x130, "cursor must be at +0x130");
+_Static_assert(offsetof(lf2_net_lobby_input_t, key_count) == 0x134, "key_count must be at +0x134");
+
 #pragma pack(pop)
 
 #ifdef __cplusplus

@@ -2024,6 +2024,137 @@ int main() {
         printf("    [PASS] Sound slot cache, BG/Stage/Data loaders & Cipher CLI verified!\n");
     }
 
+    // 28. Test Network Session, Public IP Filter, Handshake Codec & Lobby Input (0x00402a60..0x004031d0)
+    printf("[+] Testing Network IP Filter, Session Teardown, Handshake & Lobby Input (0x00402a60..0x004031d0)...\n");
+    {
+        /* 28a. Struct layout & static global alignment */
+        assert(sizeof(lf2_net_lobby_input_t) == 0x138);
+        assert(offsetof(lf2_net_lobby_input_t, text) == 0x004);
+        assert(offsetof(lf2_net_lobby_input_t, cursor) == 0x130);
+        assert(offsetof(lf2_net_lobby_input_t, key_count) == 0x134);
+        assert(&DAT_00458440 == &lf2_net_lobby_input.active);
+        assert(sizeof(DAT_0044ff90) == 3001);
+
+        /* 28b. net_is_public_ipv4 (0x00402a60) & net_select_local_ip (0x00402ad0) */
+        assert(FUN_00402a60("10.0.0.1") == 0);
+        assert(FUN_00402a60("192.168.1.50") == 0);
+        assert(FUN_00402a60("169.254.10.20") == 0);
+        assert(FUN_00402a60("127.0.0.1") == 0);
+        assert(FUN_00402a60("8.8.8.8") == 1);
+        assert(FUN_00402a60("172.16.0.1") == 1); /* Authentic: 172.16 is not filtered by 0x00402a60 */
+        assert(FUN_00402a60("1.1.1.1") == 1);
+        assert(FUN_00402a60("192.169.0.1") == 1);
+        assert(FUN_00402a60("100.64.0.1") == 1);
+
+#ifdef _WIN32
+        struct in_addr ifaces[3];
+        ifaces[0].s_addr = inet_addr("192.168.1.2");
+        ifaces[1].s_addr = inet_addr("127.0.0.1");
+        ifaces[2].s_addr = inet_addr("203.0.113.7");
+        char *addr_list[4] = {
+            (char *)&ifaces[0],
+            (char *)&ifaces[1],
+            (char *)&ifaces[2],
+            NULL
+        };
+        assert(FUN_00402ad0(addr_list) == 2);
+        char *priv_only[3] = { (char *)&ifaces[0], (char *)&ifaces[1], NULL };
+        assert(FUN_00402ad0(priv_only) == 0);
+#endif
+
+        /* 28c. net_lobby_input_ctor (0x004031b0) & net_lobby_key_msg (0x004031d0) */
+        lf2_net_lobby_input_t saved_lobby = lf2_net_lobby_input;
+        void *prev_ecx28 = in_ECX;
+        in_ECX = &lf2_net_lobby_input;
+        lf2_net_lobby_input.active = 99;
+        lf2_net_lobby_input.cursor = 7;
+        lf2_net_lobby_input.key_count = 12;
+        FUN_004031b0(NULL);
+        assert(lf2_net_lobby_input.active == 0);
+        assert(lf2_net_lobby_input.cursor == 0);
+        assert(lf2_net_lobby_input.key_count == 0);
+
+        lf2_net_lobby_input.active = 1;
+        /* Verify Backspace at cursor==0 is safe no-op */
+        FUN_004031d0(8);
+        assert(lf2_net_lobby_input.cursor == 0);
+        /* Authentic 0x4031d0 range check: 'A' (0x41) and 'Z' (0x5A) ignored, 'B'..'Y' accepted */
+        FUN_004031d0('A');
+        FUN_004031d0('Z');
+        assert(lf2_net_lobby_input.cursor == 0 && lf2_net_lobby_input.key_count == 0);
+        FUN_004031d0('B');
+        FUN_004031d0('Y');
+        FUN_004031d0(' ');
+        FUN_004031d0(8);
+        FUN_004031d0(8);
+        FUN_004031d0(8);
+        assert(lf2_net_lobby_input.cursor == 0 && lf2_net_lobby_input.key_count == 3);
+
+        const char *ip_typed = "192.168.1.9";
+        for (size_t i = 0; i < strlen(ip_typed); ++i) {
+            int vk = (ip_typed[i] == '.') ? 0xbe : (unsigned char)ip_typed[i];
+            FUN_004031d0(vk);
+        }
+        assert(strcmp(lf2_net_lobby_input.text, "192.168.1.9") == 0);
+        assert(lf2_net_lobby_input.cursor == 11);
+        FUN_004031d0(0x0d); /* VK_RETURN clears active */
+        assert(lf2_net_lobby_input.active == 0);
+        in_ECX = prev_ecx28;
+        lf2_net_lobby_input = saved_lobby;
+
+        /* 28d. net_async_socket_msg (0x00402ec0) handshake codec & session symbol linkage */
+        char saved_names[88];
+        int saved_slots[8];
+        char saved_f1ae = DAT_0044f1ae;
+        int saved_f1b0 = DAT_0044f1b0;
+        memcpy(saved_names, DAT_0044fcc0, sizeof(saved_names));
+        memcpy(saved_slots, DAT_00450b4c, sizeof(saved_slots));
+
+        memset(DAT_0044fcc0, 0, sizeof(DAT_0044fcc0));
+        strcpy(&DAT_0044fcc0[0],  "HostP1");
+        strcpy(&DAT_0044fcc0[11], "HostP2");
+        strcpy(&DAT_0044fcc0[22], "");
+        strcpy(&DAT_0044fcc0[33], "BotFour");
+
+        char recv_pkt[77];
+        char send_pkt[77];
+        memset(recv_pkt, '0', sizeof(recv_pkt));
+        recv_pkt[4] = '1';
+        recv_pkt[5] = '1';
+        memset(recv_pkt + 32, '_', 44);
+        memcpy(recv_pkt + 32, "ClientA", 7);
+        memcpy(recv_pkt + 43, "ClientB", 7);
+        recv_pkt[76] = '\0';
+
+        DAT_0044f1ae = 0;
+        lf2_net_handshake_build_and_apply(recv_pkt, send_pkt);
+        assert(memcmp(send_pkt, "11110000", 8) == 0);
+        assert(memcmp(send_pkt + 32, "HostP1_____", 11) == 0);
+        assert(memcmp(send_pkt + 43, "HostP2_____", 11) == 0);
+        assert(memcmp(send_pkt + 54, "___________", 11) == 0);
+        assert(memcmp(send_pkt + 65, "BotFour____", 11) == 0);
+        assert(send_pkt[76] == '\0');
+
+        assert(DAT_00450b4c[0] == 1 && DAT_00450b4c[1] == 2 &&
+               DAT_00450b4c[2] == 3 && DAT_00450b4c[3] == 4);
+        assert(DAT_00450b4c[4] == -1 && DAT_00450b4c[5] == -1);
+        assert(strcmp(&DAT_0044fcec, "ClientA") == 0);
+        assert(strcmp(&DAT_0044fcc0[0x2c + 11], "ClientB") == 0);
+        assert(DAT_0044f1ae == 1);
+
+        /* Pull net_session.o (0x00402d70 & 0x00402ec0) into test_legacy cleanly with no WinSock/GUI side effects */
+        FUN_00402ec0(NULL, 0, 0);
+        if (0) {
+            FUN_00402d70();
+        }
+
+        memcpy(DAT_0044fcc0, saved_names, sizeof(saved_names));
+        memcpy(DAT_00450b4c, saved_slots, sizeof(saved_slots));
+        DAT_0044f1ae = saved_f1ae;
+        DAT_0044f1b0 = saved_f1b0;
+        printf("    [PASS] Net IP filter, handshake codec, session linkage & lobby input verified!\n");
+    }
+
     printf("\n[SUCCESS] All Decompiled Compilable Suite Tests Passed with 100%% Parity!\n");
     return 0;
 }

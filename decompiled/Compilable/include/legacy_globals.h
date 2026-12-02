@@ -30,7 +30,7 @@ extern int   DAT_0044f620;
 extern char  DAT_0044f628[500];
 extern int   DAT_0044f81c;
 extern int   DAT_0044f820;
-extern unsigned char DAT_0044ff90[3000];
+extern unsigned char DAT_0044ff90[3001];
 extern int   DAT_00450bcc;
 extern int   DAT_00450bd0;
 extern int   DAT_00450be4;
@@ -82,7 +82,8 @@ extern int   DAT_0044d778;
 extern int   DAT_0044d77c;
 extern void *DAT_00458430;
 extern int   DAT_00458438;
-extern int   DAT_00458440;
+extern lf2_net_lobby_input_t lf2_net_lobby_input;
+#define DAT_00458440 (lf2_net_lobby_input.active)
 extern void *DAT_00458580;
 extern int   DAT_004589b4;
 extern int   DAT_004589b8;
@@ -164,9 +165,19 @@ extern int   DAT_0044d384;
 extern int   DAT_0044d758;
 extern int   DAT_0044d75c;
 extern int   DAT_0044d780;
+extern char  DAT_0044f1ae;
 extern char  DAT_0044f1af;
+extern int   DAT_0044f1b0;
+extern char  DAT_0044f208[4];
 extern char  DAT_0044fb74;
 extern char  DAT_0044fd98[260];
+#ifdef _WIN32
+extern SOCKET g_listen_socket;
+extern struct sockaddr_in g_local_addr;
+extern struct sockaddr_in g_remote_addr;
+#define DAT_0044f1b4 g_listen_socket
+#define DAT_0044f58c g_remote_addr
+#endif
 extern uint8_t DAT_0044d040[24];
 extern int   DAT_0044fb20[100];
 extern int   DAT_00450b4c[8];
@@ -412,6 +423,7 @@ extern int   DAT_004511c8;
 extern char* DAT_004511c4;
 extern int   DAT_0044fb70[80];
 extern char  DAT_0044fcc0[88];
+#define DAT_0044fcec (DAT_0044fcc0[0x2c])
 extern char  DAT_0044fd18[100];
 extern char  DAT_0044f890[100];
 extern char  DAT_0044f900[400];
