@@ -26,7 +26,7 @@ char  DAT_0044f628[500] = {0};
 int   DAT_0044f81c = 0;
 // GLOBAL: LF2 0x0044f820
 int   DAT_0044f820 = 0;
-unsigned char DAT_0044ff90[3000] = {0};
+unsigned char DAT_0044ff90[3001] = {0};
 int   DAT_00450bcc = 0;
 int   DAT_00450bd0 = 0;
 int   DAT_00450be4 = 0;
@@ -72,7 +72,8 @@ int   DAT_0044d778 = 0;
 int   DAT_0044d77c = 0;
 void *DAT_00458430 = NULL;
 int   DAT_00458438 = 0;
-int   DAT_00458440 = 0;
+// GLOBAL: LF2 0x00458440
+lf2_net_lobby_input_t lf2_net_lobby_input = {0};
 void *DAT_00458580 = NULL;
 int   DAT_004589b4 = 0;
 int   DAT_004589b8 = 0;
@@ -134,7 +135,13 @@ int   DAT_0044d384 = 0;
 int   DAT_0044d758 = 0;
 int   DAT_0044d75c = 0;
 int   DAT_0044d780 = 0;
+// GLOBAL: LF2 0x0044f1ae
+char  DAT_0044f1ae = 0;
 char  DAT_0044f1af = 0;
+// GLOBAL: LF2 0x0044f1b0
+int   DAT_0044f1b0 = 0;
+// GLOBAL: LF2 0x0044f208
+char  DAT_0044f208[4] = {0};
 char  DAT_0044fb74 = 0;
 char  DAT_0044fd98[260] = {0};
 uint8_t DAT_0044d040[24] = {0};
