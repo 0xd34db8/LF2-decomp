@@ -179,7 +179,7 @@ unsigned long FUN_0043c240(void *lpParameter);
 #endif
 void FUN_0043c450(void);
 int  FUN_0043c4a0();
-int  FUN_0043c690();
+void FUN_0043c690();
 void FUN_0043c710();
 int  FUN_0043c780();
 int  FUN_0043cc60();

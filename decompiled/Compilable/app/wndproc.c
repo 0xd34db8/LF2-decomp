@@ -10,18 +10,18 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// Global pointers and state variables mapped from lf2.exe addresses
-extern uint8_t g_key_states[256];      // 0x00455378: keyboard state array ('u' = up, 'd' = down)
-extern uint8_t g_cheat_lf2net;         // 0x00455471: 'd' when "lf2.net" typed
-extern uint8_t g_cheat_herofighter;    // 0x00455470: 'd' when "herofighter.com" typed
-extern int32_t g_cheat_lf2net_idx;     // 0x0045857c: progression index in "lf2.net"
-extern int32_t g_cheat_herofighter_idx;// 0x00458578: progression index in "herofighter.com"
-extern int32_t g_fullscreen;           // 0x00458430: 0 = windowed, 1 = fullscreen
-extern int32_t g_mouse_x;              // 0x004546f0: mouse X coordinate
-extern int32_t g_mouse_y;              // 0x00453cdc: mouse Y coordinate
-extern int32_t g_mouse_lbutton;        // 0x00457580: mouse left button state
-extern int32_t g_mouse_rbutton;        // 0x004527e4: mouse right button state
-extern int32_t g_active_state;         // 0x00451dac: active state flag
+// Global state variables mapped to authentic legacy_globals.c addresses
+#define g_key_states            ((uint8_t *)DAT_00455378)
+#define g_cheat_lf2net          DAT_00455471
+#define g_cheat_herofighter     DAT_00455470
+#define g_cheat_lf2net_idx      DAT_0045857c
+#define g_cheat_herofighter_idx DAT_00458578
+#define g_fullscreen            DAT_00458430
+#define g_mouse_x               DAT_004546f0
+#define g_mouse_y               DAT_00453cdc
+#define g_mouse_lbutton         DAT_00457580
+#define g_mouse_rbutton         DAT_004527e4
+#define g_active_state          DAT_00451dac
 
 // FUNCTION: LF2 0x0043b3d0
 LRESULT CALLBACK LF2_WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -206,5 +206,10 @@ LRESULT CALLBACK LF2_WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPar
     default:
         return DefWindowProcA(hWnd, uMsg, wParam, lParam);
     }
+}
+
+LRESULT CALLBACK FUN_0043b3d0(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+{
+    return LF2_WindowProc(hWnd, uMsg, wParam, lParam);
 }
 

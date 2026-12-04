@@ -10,30 +10,6 @@
 #include "legacy_globals.h"
 #include "legacy_signatures.h"
 
-/* Temporary test hooks for remaining unported app UI/loop callees (removed in app commit) */
-void FUN_004242e0(const char *path, int arg) {
-    (void)path; (void)arg;
-}
-int FUN_0043e940(uintptr_t handle) {
-    (void)handle;
-    return 0;
-}
-void FUN_0043d230(void) {
-}
-int FUN_0043e8e0(void) {
-    return 1;
-}
-int FUN_0043c690(void) {
-    return 0;
-}
-void FUN_0043c710(void) {
-}
-#ifdef _WIN32
-LRESULT CALLBACK FUN_0043b3d0(HWND h, UINT m, WPARAM w, LPARAM l) {
-    return DefWindowProcA(h, m, w, l);
-}
-#endif
-
 int main() {
     printf("======================================================================\n");
     printf(" Little Fighter 2 - Decompiled Compilable Legacy Suite Verification\n");
@@ -2296,6 +2272,252 @@ int main() {
             FUN_0043f310(0, 0, 0, 0, 0, 0, NULL);
         }
         printf("    [PASS] Graphics key consume, frame height, BG surfaces, HUD status & ad parser verified!\n");
+    }
+
+    // 30. Test App Overlay, Replay Packer, Ad Info Lifecycle, Menu BG, Battle Mode HUD & WndProc
+    printf("[+] Testing App Routines (0x0041b390..0x0043e940)...\n");
+    {
+        /* 30a. replay_pack_initial_state (0x0043d2c0) -> replay_unpack (0x0043dfa0) round-trip */
+        int saved_diff = DAT_00450c30, saved_stage30 = DAT_00450b94, saved_bg30 = DAT_0044d024;
+        int saved_ul0 = DAT_00458428, saved_ul1 = DAT_0045842c, saved_prng = DAT_00450bcc;
+        int saved_rand_idx = DAT_0044d34c, saved_shuf0 = DAT_0044d324_arr[0], saved_b90 = DAT_00450b90;
+        int saved_d6a8 = DAT_0044d6a8_arr[3];
+        char saved_pnames[88], saved_author[100], saved_info[400], saved_pwd[100], saved_bgm[260];
+        memcpy(saved_pnames, DAT_0044fcc0, 88);
+        memcpy(saved_author, DAT_0044fd18, 100);
+        memcpy(saved_info, DAT_0044f900, 400);
+        memcpy(saved_pwd, DAT_0044f890, 100);
+        memcpy(saved_bgm, DAT_0044eed0, 260);
+
+        DAT_00450c30 = -1;
+        DAT_00450b94 = 24;
+        DAT_0044d024 = 3;
+        DAT_00458428 = 1;
+        DAT_0045842c = 1;
+        DAT_00450bcc = 42;
+        DAT_0044d34c = 5;
+        DAT_0044d324_arr[0] = 9;
+        DAT_00450b90 = 7;
+        DAT_0044d6a8_arr[3] = 17;
+        memset(DAT_0044fcc0, 0, 88);
+        strcpy(&DAT_0044fcc0[0], "P1Tester");
+        strcpy(&DAT_0044fcc0[11], "P2Tester");
+        strcpy(DAT_0044fd18, "TestAuthor");
+        strcpy(DAT_0044f900, "RoundTripReplay");
+        strcpy(DAT_0044f890, "Passwd01");
+        strcpy(DAT_0044eed0, "bgm\\boss.wma");
+        DAT_0044ff90[0] = 77;
+        DAT_0044ff90[2999] = 99;
+
+        file_t *tpl_list[MAX_FILES] = {0};
+        file_t *davis_tpl = (file_t *)calloc(1, sizeof(file_t));
+        assert(davis_tpl != NULL);
+        davis_tpl->id = ID_DAVIS_DAT;
+        davis_tpl->type = TYPE_CHARACTER;
+        tpl_list[0] = davis_tpl;
+
+        uint8_t src_exists[MAX_OBJECTS] = {0};
+        object_t *src_objs[MAX_OBJECTS] = {0};
+        object_t *dst_objs[MAX_OBJECTS] = {0};
+        uint8_t dst_exists[MAX_OBJECTS] = {0};
+        for (int i = 0; i < 2; ++i) {
+            src_objs[i] = (object_t *)calloc(1, sizeof(object_t));
+            dst_objs[i] = (object_t *)calloc(1, sizeof(object_t));
+            assert(src_objs[i] != NULL && dst_objs[i] != NULL);
+        }
+        src_exists[0] = 1;
+        src_objs[0]->file = davis_tpl;
+        src_objs[0]->team = 2;
+        src_objs[0]->x = 415;
+        src_objs[0]->y = -10;
+        src_objs[0]->z = 260;
+        src_objs[0]->mp = 321;
+        src_objs[0]->max_hp = 450;
+        src_objs[0]->player_index = 3;
+        src_objs[0]->armor_multiplier = 2;
+
+        FUN_0043d2c0(4, src_exists, src_objs);
+        assert(DAT_004588a8 != NULL);
+        DAT_004588ac = (intptr_t)DAT_004588a8;
+        DAT_004588a8 = NULL;
+
+        /* Mutate live globals then unpack */
+        DAT_00450c30 = 2;
+        DAT_00450b94 = 0;
+        DAT_0044d024 = 0;
+        DAT_0044d6a8_arr[3] = 0;
+        strcpy(&DAT_0044fcc0[0], "Clobber");
+        strcpy(DAT_0044fd18, "None");
+        strcpy(DAT_0044eed0, "none");
+
+        int out_gmode = -1;
+        FUN_0043dfa0(&out_gmode, (char *)dst_exists, dst_objs, tpl_list);
+        assert(out_gmode == 4);
+        assert(DAT_00450c30 == -1);
+        assert(DAT_00450b94 == 24);
+        assert(DAT_0044d024 == 3);
+        assert(DAT_0044d6a8_arr[3] == 17);
+        assert(DAT_00450bcc == 42);
+        assert(DAT_0044d324_arr[0] == 9 && DAT_0044d34c == 5 && DAT_00450b90 == 7);
+        assert(strcmp(&DAT_0044fcc0[0], "P1Tester") == 0);
+        assert(strcmp(DAT_0044fd18, "TestAuthor") == 0);
+        assert(strcmp(DAT_0044f900, "RoundTripReplay") == 0);
+        assert(strcmp(DAT_0044f890, "Passwd01") == 0);
+        assert(strcmp(DAT_0044eed0, "bgm\\boss.wma") == 0);
+        assert(dst_exists[0] == 1);
+        assert(dst_objs[0]->file == davis_tpl);
+        assert(dst_objs[0]->team == 2);
+        assert(dst_objs[0]->x == 415 && dst_objs[0]->y == -10 && dst_objs[0]->z == 260);
+        assert(dst_objs[0]->mp == 321 && dst_objs[0]->hp == 450 && dst_objs[0]->max_hp == 450);
+        assert(dst_objs[0]->player_index == 3 && dst_objs[0]->armor_multiplier == 2);
+
+        FUN_0043df00();
+        FUN_0043d2a0();
+        assert(DAT_004588a8 == NULL && DAT_004588ac == 0);
+        for (int i = 0; i < 2; ++i) {
+            free(src_objs[i]);
+            free(dst_objs[i]);
+        }
+        free(davis_tpl);
+        DAT_00450c30 = saved_diff; DAT_00450b94 = saved_stage30; DAT_0044d024 = saved_bg30;
+        DAT_00458428 = saved_ul0; DAT_0045842c = saved_ul1; DAT_00450bcc = saved_prng;
+        DAT_0044d34c = saved_rand_idx; DAT_0044d324_arr[0] = saved_shuf0; DAT_00450b90 = saved_b90;
+        DAT_0044d6a8_arr[3] = saved_d6a8;
+        memcpy(DAT_0044fcc0, saved_pnames, 88);
+        memcpy(DAT_0044fd18, saved_author, 100);
+        memcpy(DAT_0044f900, saved_info, 400);
+        memcpy(DAT_0044f890, saved_pwd, 100);
+        memcpy(DAT_0044eed0, saved_bgm, 260);
+
+        /* 30b. ad_info_reset (0x0043c690), ad_info_save (0x0043c710), ad_banner_init (0x0043c4a0) */
+        int saved_ad_id = DAT_0044d784, saved_ad_d = DAT_0044d788;
+        char saved_ad_ts[64];
+        memcpy(saved_ad_ts, DAT_004527b0, 64);
+        FILE *old_adinfo = fopen("data\\adinfo.txt", "rb");
+        char *orig_adinfo_buf = NULL;
+        size_t orig_adinfo_len = 0;
+        if (old_adinfo) {
+            fseek(old_adinfo, 0, SEEK_END);
+            long sz = ftell(old_adinfo);
+            fseek(old_adinfo, 0, SEEK_SET);
+            if (sz > 0) {
+                orig_adinfo_buf = (char *)malloc((size_t)sz);
+                orig_adinfo_len = fread(orig_adinfo_buf, 1, (size_t)sz, old_adinfo);
+            }
+            fclose(old_adinfo);
+        }
+        FUN_0043c690();
+        assert(strcmp(DAT_004527b0, "now") == 0 && DAT_0044d784 == 0 && DAT_0044d788 == 4);
+        assert(FUN_0043c4a0() == 1);
+        strcpy(DAT_004527b0, "2026/12/04/12/00/00");
+        DAT_0044d784 = 2;
+        DAT_0044d788 = 7;
+        FUN_0043c710();
+        DAT_0044d784 = -99;
+        DAT_0044d788 = -99;
+        assert(FUN_0043c4a0() == 1);
+        assert(DAT_0044d784 == 2 && DAT_0044d788 == 7);
+        FILE *bad_ad = fopen("data\\adinfo.txt", "w");
+        assert(bad_ad != NULL);
+        fprintf(bad_ad, "bad 0 0 wrong\n");
+        fclose(bad_ad);
+        assert(FUN_0043c4a0() == 0);
+        if (orig_adinfo_buf) {
+            FILE *rest = fopen("data\\adinfo.txt", "wb");
+            if (rest) { fwrite(orig_adinfo_buf, 1, orig_adinfo_len, rest); fclose(rest); }
+            free(orig_adinfo_buf);
+        } else {
+            remove("data\\adinfo.txt");
+        }
+        DAT_0044d784 = saved_ad_id; DAT_0044d788 = saved_ad_d;
+        memcpy(DAT_004527b0, saved_ad_ts, 64);
+
+        /* 30c. menu_bg (0x00423840) & menu_bg_free (0x00423910) */
+        FUN_00423840();
+        assert(DAT_004511ac != 0);
+        FUN_00423910();
+        assert(DAT_004511ac == 0);
+
+        /* 30d. render_replay_hud (0x0041b390) */
+        strcpy(DAT_0044fd18, "<No name>");
+        strcpy(DAT_0044f900, "<No info>");
+        FUN_0041b390(4, 300 * 30, 90 * 30);
+        assert(strcmp(DAT_00450e98, "01:30 / 05:00") == 0);
+        FUN_0041b390(0, 7322 * 30, 3661 * 30);
+        assert(strcmp(DAT_00450e98, "01:01:01 / 02:02:02") == 0);
+
+        /* 30e. battle_mode_hud (0x0043a860) reinforcement spawner & formation string */
+        global_t *bm_game = (global_t *)calloc(1, sizeof(global_t));
+        uint8_t *bm_dmgr = (uint8_t *)calloc(1, 0x4d82500);
+        file_t *bandit_tpl = (file_t *)calloc(1, sizeof(file_t));
+        assert(bm_game != NULL && bm_dmgr != NULL && bandit_tpl != NULL);
+        for (int s = 0; s < MAX_OBJECTS; ++s) {
+            bm_game->objects[s] = (object_t *)calloc(1, sizeof(object_t));
+            assert(bm_game->objects[s] != NULL);
+        }
+        bandit_tpl->id = ID_BANDIT_DAT;
+        bandit_tpl->type = TYPE_CHARACTER;
+        ((file_t **)bm_dmgr)[0] = bandit_tpl;
+        *(int32_t *)(bm_dmgr + 0x4d82380) = 1;
+        *(int32_t *)(bm_dmgr + 0x4d45db0) = 1600;
+        *(int32_t *)(bm_dmgr + 0x4d45db4) = 320;
+        *(int32_t *)(bm_dmgr + 0x4d45db8) = 480;
+        bm_game->files[0] = (file_t *)bm_dmgr;
+
+        int saved_f37c = DAT_0044d37c, saved_d384 = DAT_0044d384, saved_d75c = DAT_0044d75c;
+        int saved_b78 = DAT_00451b78, saved_d350 = DAT_0044d350_arr[0];
+        int saved_res0 = DAT_0044d6a8_arr[0], saved_lim0 = DAT_0044d700_arr[0];
+        void *prev_ecx30 = in_ECX;
+
+        DAT_0044d024 = 0;
+        DAT_0044d37c = 3;
+        DAT_0044d350_arr[0] = ID_BANDIT_DAT;
+        DAT_0044d6a8_arr[0] = 2;
+        DAT_0044d700_arr[0] = 1;
+        DAT_0044d384 = 1;
+        DAT_00451b78 = 0;
+        DAT_0044d75c = 150;
+        in_ECX = bm_game;
+        FUN_0043a860();
+        in_ECX = prev_ecx30;
+
+        assert(bm_game->is_object_exists[20] == 1);
+        assert(bm_game->objects[20]->file == bandit_tpl);
+        assert(bm_game->objects[20]->hp == 50);
+        assert(bm_game->objects[20]->team == 1);
+        assert(DAT_0044d6a8_arr[0] == 1);
+        assert(strcmp(&DAT_00451c80, "Balanced(S)    Defense: 1.5") == 0);
+
+        DAT_0044d37c = saved_f37c; DAT_0044d384 = saved_d384; DAT_0044d75c = saved_d75c;
+        DAT_00451b78 = saved_b78; DAT_0044d350_arr[0] = saved_d350;
+        DAT_0044d6a8_arr[0] = saved_res0; DAT_0044d700_arr[0] = saved_lim0;
+        for (int s = 0; s < MAX_OBJECTS; ++s) free(bm_game->objects[s]);
+        free(bandit_tpl);
+        free(bm_dmgr);
+        free(bm_game);
+
+        /* 30f. WndProc (0x0043b3d0) "lf2.net" cheat state machine & Win32 message/present linkage */
+#ifdef _WIN32
+        char saved_cflag = DAT_00455471;
+        int saved_cidx = DAT_0045857c;
+        DAT_00455471 = 'u';
+        DAT_0045857c = 0;
+        const WPARAM lf2net_keys[7] = { 'L', 'F', '2', 0xBE, 'N', 'E', 'T' };
+        for (int i = 0; i < 7; ++i) {
+            FUN_0043b3d0(NULL, WM_KEYDOWN, lf2net_keys[i], 0);
+        }
+        assert(DAT_00455471 == 'd');
+        DAT_00455471 = saved_cflag;
+        DAT_0045857c = saved_cidx;
+#endif
+        assert(FUN_0043e8e0() == 1);
+        assert(FUN_0043e940(1) == 0);
+        FUN_0043d230();
+        if (0) {
+            int dummy_btn = 0;
+            FUN_00423b00(&dummy_btn, NULL);
+        }
+        printf("    [PASS] Replay pack/unpack, ad info, menu BG, replay/battle HUD & WndProc verified!\n");
     }
 
     printf("\n[SUCCESS] All Decompiled Compilable Suite Tests Passed with 100%% Parity!\n");

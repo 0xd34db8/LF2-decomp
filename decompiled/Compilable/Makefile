@@ -1,5 +1,5 @@
 # Makefile for Decompiled Compilable Legacy C Suite
-# Compiles all 71 authentic disassembled C translation units into a static library and test harness.
+# Compiles all 75 authentic disassembled C translation units into a static library and test harness.
 
 CC ?= gcc
 AR ?= ar

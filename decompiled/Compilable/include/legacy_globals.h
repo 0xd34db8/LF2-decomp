@@ -566,6 +566,9 @@ extern int   DAT_004511b4;
 extern int   DAT_004511b8;
 extern int   DAT_004511bc;
 extern uint  DAT_004511c0;
+extern intptr_t DAT_00451170;
+extern intptr_t DAT_0045117c;
+extern intptr_t DAT_00451188;
 extern int   DAT_00458578;
 extern int   DAT_0045857c;
 
