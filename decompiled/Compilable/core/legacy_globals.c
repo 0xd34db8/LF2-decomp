@@ -41,7 +41,7 @@ char  DAT_00451d48[64] = {0};
 int   DAT_00451dac = 0;
 intptr_t DAT_00452948_arr[400] = {0};
 intptr_t DAT_00451db0[80] = {0};
-int   DAT_00453e0c = 0;
+intptr_t DAT_00453e0c = 0;
 HWND  DAT_004546f4 = NULL;
 char  DAT_00455378[300] = {0};
 char  DAT_004553e8 = 0;
@@ -54,16 +54,16 @@ CRITICAL_SECTION DAT_004554a4 = {0};
 uint8_t DAT_004554a4[64] = {0};
 #endif
 int   DAT_004554c0 = 0;
-int   DAT_00455608 = 0;
-int   DAT_00455634 = 0;
+intptr_t DAT_00455608 = 0;
+intptr_t DAT_00455634 = 0;
 // GLOBAL: LF2 0x00455638
 char  DAT_00455638[8000] = {0};
-int   DAT_00457578 = 0;
-int   DAT_00457584 = 0;
+intptr_t DAT_00457578 = 0;
+intptr_t DAT_00457584 = 0;
 uintptr_t DAT_00458348 = 0;
 char  DAT_00458350[64] = {0};
 // GLOBAL: LF2 0x00458420
-int   DAT_00458420 = 0;
+intptr_t DAT_00458420 = 0;
 // GLOBAL: LF2 0x00458424
 int   DAT_00458424 = 0;
 // GLOBAL: LF2 0x0044d778
@@ -171,7 +171,7 @@ int   DAT_00450c24 = 0;
 int   DAT_00450c28 = 0;
 int   DAT_00450c2c = 0;
 int   DAT_00450c30 = 0;
-int   DAT_004511ac = 0;
+intptr_t DAT_004511ac = 0;
 int   DAT_004512d0 = 0;
 int   DAT_004512d4 = 0;
 int   DAT_004512d8 = 0;
@@ -262,11 +262,9 @@ int   DAT_0044d11c = 0;
 int   DAT_0044d168 = 0;
 int   DAT_0044d168_buf[119] = {0};
 dat_0044d320_t DAT_0044d320 = {0};
-int   DAT_0044d324 = 0;
-int   DAT_0044d324_buf[9] = {0};
+int   DAT_0044d324_arr[10] = {0};
 int   DAT_0044d34c = 0;
-int   DAT_0044d350 = 0;
-int   DAT_0044d350_buf[9] = {0};
+int   DAT_0044d350_arr[11] = {0};
 int   DAT_0044d37c = 0;
 int   DAT_0044d388 = 0;
 int   DAT_0044d388_buf[9] = {0};
@@ -276,21 +274,10 @@ int   DAT_0044d548 = 0;
 int   DAT_0044d548_buf[19] = {0};
 int   DAT_0044d5a0 = 0;
 int   DAT_0044d5a0_buf[19] = {0};
-int   DAT_0044d5f8 = 0;
-int   DAT_0044d5f8_buf[19] = {0};
-int   DAT_0044d610 = 0;
-int   DAT_0044d614 = 0;
-int   DAT_0044d61c = 0;
-int   DAT_0044d620 = 0;
-int   DAT_0044d650 = 0;
-int   DAT_0044d650_buf[19] = {0};
-int   DAT_0044d668 = 0;
-int   DAT_0044d66c = 0;
-int   DAT_0044d678 = 0;
-int   DAT_0044d6a8 = 0;
-int   DAT_0044d6a8_buf[19] = {0};
-int   DAT_0044d700 = 0;
-int   DAT_0044d700_buf[19] = {0};
+int   DAT_0044d5f8_arr[22] = {0};
+int   DAT_0044d650_arr[22] = {0};
+int   DAT_0044d6a8_arr[22] = {0};
+int   DAT_0044d700_arr[22] = {0};
 int   DAT_0044d754 = 0;
 int   DAT_0044d760 = 0;
 int   DAT_0044d764 = 0;
@@ -440,10 +427,123 @@ int   lf2_last_fixed_pan[80] = {0};
 int   lf2_last_fixed_vol[80] = {0};
 int   lf2_last_fixed_played[80] = {0};
 
-// STUB: LF2 0x00401290
-void FUN_00401290(const char *msg) {
-    (void)msg;
-}
+// Graphics, Windowing, Frame Debugger, Ad Banner & HUD Globals
+// GLOBAL: LF2 0x0044d014
+int   DAT_0044d014 = 0;
+// GLOBAL: LF2 0x0044d018
+int   DAT_0044d018 = 0;
+// GLOBAL: LF2 0x0044d01c
+int   DAT_0044d01c = 1;
+// GLOBAL: LF2 0x00453ccc
+#ifdef _WIN32
+RECT  DAT_00453ccc = {0};
+#else
+int32_t DAT_00453ccc[4] = {0};
+#endif
+// GLOBAL: LF2 0x0044f824
+intptr_t DAT_0044f824 = 0;
+// GLOBAL: LF2 0x0044f828
+int   DAT_0044f828 = 0;
+// GLOBAL: LF2 0x0044f82c
+int   DAT_0044f82c = 0;
+// GLOBAL: LF2 0x0044f830
+int   DAT_0044f830 = 0;
+// GLOBAL: LF2 0x0044f834
+int   DAT_0044f834 = 0;
+// GLOBAL: LF2 0x0044f838
+int   DAT_0044f838 = 0;
+// GLOBAL: LF2 0x0044f83c
+int   DAT_0044f83c = 0;
+// GLOBAL: LF2 0x0044f840
+int   DAT_0044f840 = 0;
+// GLOBAL: LF2 0x0044f844
+int   DAT_0044f844 = 0;
+// GLOBAL: LF2 0x0044f848
+int   DAT_0044f848 = 0;
+// GLOBAL: LF2 0x0044f84c
+int   DAT_0044f84c = 0;
+// GLOBAL: LF2 0x0044f850
+int   DAT_0044f850 = 0;
+// GLOBAL: LF2 0x0044f854
+int   DAT_0044f854 = 0;
+// GLOBAL: LF2 0x0044f858
+int   DAT_0044f858 = 0;
+// GLOBAL: LF2 0x0044f85c
+int   DAT_0044f85c = 0;
+// GLOBAL: LF2 0x0044f860
+int   DAT_0044f860 = 0;
+// GLOBAL: LF2 0x0044f864
+int   DAT_0044f864 = 0;
+// GLOBAL: LF2 0x0044f868
+int   DAT_0044f868 = 0;
+// GLOBAL: LF2 0x0044f86c
+int   DAT_0044f86c = 0;
+// GLOBAL: LF2 0x0044f870
+void *DAT_0044f870 = NULL;
+// GLOBAL: LF2 0x0044f874
+uint  DAT_0044f874 = 0;
+// GLOBAL: LF2 0x004527e4
+int   DAT_004527e4 = 0;
+
+// GLOBAL: LF2 0x00450c38
+char  DAT_00450c38_buf[64] = {0};
+// GLOBAL: LF2 0x00450e30
+char  DAT_00450e30[104] = {0};
+// GLOBAL: LF2 0x00450e98
+char  DAT_00450e98[104] = {0};
+// GLOBAL: LF2 0x00450f60
+char  DAT_00450f60_buf[16] = {0};
+// GLOBAL: LF2 0x00451bb8
+char  DAT_00451bb8_buf[64] = {0};
+// GLOBAL: LF2 0x00451c80
+char  DAT_00451c80_buf[64] = {0};
+
+// GLOBAL: LF2 0x004527b0
+char  DAT_004527b0[64] = {0};
+// GLOBAL: LF2 0x00453c68
+char  DAT_00453c68[120] = {0};
+// GLOBAL: LF2 0x00453d40
+char  DAT_00453d40[100] = {0};
+// GLOBAL: LF2 0x00453da8
+char  DAT_00453da8[100] = {0};
+// GLOBAL: LF2 0x004554bc
+int   DAT_004554bc = 0;
+// GLOBAL: LF2 0x00458418
+uint  DAT_00458418 = 0;
+// GLOBAL: LF2 0x0045841c
+int   DAT_0045841c = 0;
+// GLOBAL: LF2 0x004511b4
+int   DAT_004511b4 = 0;
+// GLOBAL: LF2 0x004511b8
+int   DAT_004511b8 = 0;
+// GLOBAL: LF2 0x004511bc
+int   DAT_004511bc = 0;
+// GLOBAL: LF2 0x004511c0
+uint  DAT_004511c0 = 0;
+// GLOBAL: LF2 0x00458578
+int   DAT_00458578 = 0;
+// GLOBAL: LF2 0x0045857c
+int   DAT_0045857c = 0;
+
+// GLOBAL: LF2 0x00454a18
+char  DAT_00454a18_arr[24][100] = {{0}};
+// GLOBAL: LF2 0x004583b8
+int   DAT_004583b8_arr[24] = {0};
+// GLOBAL: LF2 0x00453c08
+int   DAT_00453c08_arr[24] = {0};
+// GLOBAL: LF2 0x00453f70
+int   DAT_00453f70_arr[24] = {0};
+// GLOBAL: LF2 0x00453ce0
+int   DAT_00453ce0_arr[24] = {0};
+
+// GLOBAL: LF2 0x004546f8
+char  DAT_004546f8_arr[8][100] = {{0}};
+// GLOBAL: LF2 0x00452928
+int   DAT_00452928_arr[8] = {0};
+// GLOBAL: LF2 0x004546d0
+int   DAT_004546d0_arr[8] = {0};
+// GLOBAL: LF2 0x00453f50
+int   DAT_00453f50_arr[8] = {0};
 
 // COMPAT: LF2 0x004450d0
 int FUN_004450d0(void) {

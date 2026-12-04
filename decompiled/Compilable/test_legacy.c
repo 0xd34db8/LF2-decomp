@@ -10,29 +10,29 @@
 #include "legacy_globals.h"
 #include "legacy_signatures.h"
 
-/* Unported Win32/DirectDraw graphics & UI hooks required when linking static library objects into test_legacy */
-void FUN_00415160(int x, int y, int w, int h, int color) {
-    (void)x; (void)y; (void)w; (void)h; (void)color;
-}
-int FUN_0043f010(int x, int y, int idx, int trans, int flag, void *dst) {
-    (void)x; (void)y; (void)idx; (void)trans; (void)flag; (void)dst;
-    return 0;
-}
-int FUN_0043ee50(int bpp, const char *path, int mirror) {
-    (void)bpp; (void)path; (void)mirror;
-    if (in_ECX != NULL) {
-        free(in_ECX);
-    }
-    return 1;
-}
+/* Temporary test hooks for remaining unported app UI/loop callees (removed in app commit) */
 void FUN_004242e0(const char *path, int arg) {
     (void)path; (void)arg;
 }
-void FUN_0043e940(uintptr_t handle) {
+int FUN_0043e940(uintptr_t handle) {
     (void)handle;
+    return 0;
 }
 void FUN_0043d230(void) {
 }
+int FUN_0043e8e0(void) {
+    return 1;
+}
+int FUN_0043c690(void) {
+    return 0;
+}
+void FUN_0043c710(void) {
+}
+#ifdef _WIN32
+LRESULT CALLBACK FUN_0043b3d0(HWND h, UINT m, WPARAM w, LPARAM l) {
+    return DefWindowProcA(h, m, w, l);
+}
+#endif
 
 int main() {
     printf("======================================================================\n");
@@ -2153,6 +2153,149 @@ int main() {
         DAT_0044f1ae = saved_f1ae;
         DAT_0044f1b0 = saved_f1b0;
         printf("    [PASS] Net IP filter, handshake codec, session linkage & lobby input verified!\n");
+    }
+
+    // 29. Test Graphics Key Consume, Frame Height, BG Surfaces, HUD Status & UI Ad Config
+    printf("[+] Testing Graphics Routines (0x0040bfb0..0x0043f310)...\n");
+    {
+        /* 29a. consume_key_press (0x00415140) */
+        char saved_k = DAT_00455378[0x22];
+        DAT_00455378[0x22] = 'd';
+        assert(FUN_00415140(0x22) == 1);
+        assert(DAT_00455378[0x22] == 'u');
+        assert(FUN_00415140(0x22) == 0);
+        DAT_00455378[0x22] = saved_k;
+
+        /* 29b. file_get_frame_height (0x0040bfb0) + load_bmp_surface / release_surface */
+        file_t *tf = (file_t *)calloc(1, sizeof(file_t));
+        lf2_bmp_surf_t *ts = (lf2_bmp_surf_t *)calloc(1, sizeof(lf2_bmp_surf_t));
+        assert(tf != NULL && ts != NULL);
+        void *prev_ecx29 = in_ECX;
+        in_ECX = ts;
+        intptr_t reg_ts = FUN_0043ee50(0x40, "nonexistent_sprite_test.bmp", 1);
+        assert(reg_ts == (intptr_t)ts);
+        ts->sub_h[2] = 79;
+        tf->bmp_count = 1;
+        tf->sheet_start[0] = 10;
+        tf->sheet_row[0] = 5;
+        tf->sheet_col[0] = 2;
+        tf->bmp_mgrs[0] = (uint32_t)(uintptr_t)ts;
+        tf->frames[3].present = 1;
+        tf->frames[3].pic = 12;
+        tf->frames[4].present = 0;
+        in_ECX = tf;
+        assert(FUN_0040bfb0(3) == 79);
+        assert(FUN_0040bfb0(4) == 0);
+        in_ECX = ts;
+        FUN_0043ef50();
+        lf2_surf_unregister(ts);
+        free(ts);
+        free(tf);
+
+        /* 29c. load_bg_surfaces (0x0040c030) & free_bg_surfaces (0x0040c0e0) */
+        uint8_t *bg_mgr = (uint8_t *)calloc(1, 0x4d46800);
+        assert(bg_mgr != NULL);
+        *(int32_t *)(bg_mgr + 0x4d45dcc) = 2;
+        strcpy((char *)(bg_mgr + 0x4d45dd0), "bg_layer_0.bmp");
+        strcpy((char *)(bg_mgr + 0x4d45dd0 + 0x1e), "bg_layer_1.bmp");
+        in_ECX = bg_mgr;
+        FUN_0040c030(0);
+        uint32_t *bg_slots = (uint32_t *)(bg_mgr + 0x4d466c4);
+        assert(bg_slots[0] != 0 && bg_slots[1] != 0);
+        FUN_0040c0e0(0);
+        assert(bg_slots[0] == 0 && bg_slots[1] == 0);
+        in_ECX = prev_ecx29;
+        free(bg_mgr);
+
+        /* 29d. render_hud_status (0x0041b130) */
+        int saved_mode_diff = DAT_00450c30;
+        int saved_stage = DAT_00450b94;
+        DAT_00450c30 = 1;
+        FUN_0041b130(0, 0);
+        assert(strcmp(&DAT_00450c38, "VS mode (Normal)") == 0);
+        DAT_00450b94 = 50;
+        DAT_00450c30 = -1;
+        FUN_0041b130(1, 1);
+        assert(strcmp(&DAT_00450c38, "Survival Stage (CRAZY!)") == 0);
+        DAT_00450c30 = 2;
+        FUN_0041b130(4, 0);
+        assert(strcmp(&DAT_00450c38, "Battle mode (Easy)") == 0);
+        DAT_00450c30 = saved_mode_diff;
+        DAT_00450b94 = saved_stage;
+
+        /* 29e. load_ui_surfaces (0x0043c780) & display_validate (0x004237e0) */
+        int saved_ad_idx = DAT_0044d784;
+        int saved_ad_days = DAT_0044d788;
+        int saved_ver = DAT_004554bc;
+        DAT_0044d784 = 999;
+#ifdef _WIN32
+        _mkdir("data");
+#else
+        mkdir("data", 0755);
+#endif
+        FILE *fad = fopen("data\\ad999.txt", "w");
+        assert(fad != NULL);
+        fprintf(fad, "7\n");
+        for (int i = 0; i < 24; ++i) {
+            fprintf(fad, "ba %d %d 40 20 ? bae\n", 10 + i, 20 + i);
+        }
+        for (int i = 0; i < 8; ++i) {
+            fprintf(fad, "ta %d %d 60 ? tae\n", i * 10, (i + 1) * 10);
+        }
+        fprintf(fad, "un 201 ? une\n");
+        fprintf(fad, "y 12 34 ye\n");
+        fprintf(fad, "<end>\n");
+        fclose(fad);
+        assert(FUN_0043c780() == 1);
+        assert(DAT_0044d778 == 7);
+        assert(DAT_004554bc == 201);
+        assert(DAT_00453da4 == 12 && DAT_0045757c == 34);
+        assert(DAT_004546d0_arr[2] == 30 && DAT_00453f50_arr[2] == 60);
+        fad = fopen("data\\ad999.txt", "w");
+        assert(fad != NULL);
+        fprintf(fad, "-99\n");
+        fclose(fad);
+        assert(FUN_0043c780() == 0);
+        remove("data\\ad999.txt");
+
+        char saved_ts_cur[64], saved_ts_next[64];
+        memcpy(saved_ts_cur, DAT_00451d48, 64);
+        memcpy(saved_ts_next, DAT_004527b0, 64);
+        DAT_0044d788 = 4;
+        strcpy(DAT_00451d48, "2026/01/01/00/00/00");
+        strcpy(DAT_004527b0, "2027/01/01/00/00/00");
+        FUN_004237e0(); /* Future timestamp skips thread launch safely */
+        memcpy(DAT_00451d48, saved_ts_cur, 64);
+        memcpy(DAT_004527b0, saved_ts_next, 64);
+        DAT_0044d784 = saved_ad_idx;
+        DAT_0044d788 = saved_ad_days;
+        DAT_004554bc = saved_ver;
+
+        /* Ensure all newly promoted graphics routines link cleanly without side effects */
+        if (0) {
+            FUN_00401000(NULL, NULL, NULL, 0);
+            FUN_00401090(NULL, NULL, NULL, 0);
+            FUN_00401110(NULL, NULL, NULL);
+            FUN_004011d0(NULL, NULL, NULL, NULL, NULL, NULL);
+            FUN_00401250(NULL, 0);
+            FUN_00401290(NULL, "", 0, 0, 0, 0);
+            FUN_00401300(NULL, NULL, NULL);
+            FUN_004013d0(NULL, NULL, 0, 0, 0, 0);
+            FUN_00401a80();
+            FUN_00401ae0();
+            FUN_00401b00(NULL, NULL);
+            FUN_00401bf0(NULL, NULL);
+            FUN_0041a050(NULL);
+            FUN_0041ae60();
+            FUN_004151d0(NULL, NULL, NULL, NULL, NULL, NULL);
+            FUN_004236d0();
+            FUN_0043cc60();
+            FUN_0043e860();
+            FUN_0043e890();
+            FUN_0043ed10(NULL, 0, NULL, NULL, NULL);
+            FUN_0043f310(0, 0, 0, 0, 0, 0, NULL);
+        }
+        printf("    [PASS] Graphics key consume, frame height, BG surfaces, HUD status & ad parser verified!\n");
     }
 
     printf("\n[SUCCESS] All Decompiled Compilable Suite Tests Passed with 100%% Parity!\n");

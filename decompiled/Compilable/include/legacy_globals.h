@@ -48,13 +48,17 @@ extern int   DAT_00451dac;
 extern intptr_t DAT_00452948_arr[400];
 #define DAT_00452948 (DAT_00452948_arr[0])
 extern intptr_t DAT_00451db0[80];
-extern int   DAT_00453e0c;
+extern intptr_t DAT_00453e0c;
 extern HWND  DAT_004546f4;
 extern char  DAT_00455378[300];
 extern char  DAT_004553e8;
 extern char  DAT_004553e9;
 extern char  DAT_004553ea;
 #define DAT_00455385 (DAT_00455378[0x0d])
+#define DAT_0045539d (DAT_00455378[0x25])
+#define DAT_0045539e (DAT_00455378[0x26])
+#define DAT_0045539f (DAT_00455378[0x27])
+#define DAT_004553a0 (DAT_00455378[0x28])
 #define DAT_004553bc (DAT_00455378[0x44])
 #define DAT_004553bd (DAT_00455378[0x45])
 #define DAT_004553eb (DAT_00455378[0x73])
@@ -69,14 +73,14 @@ extern CRITICAL_SECTION DAT_004554a4;
 extern uint8_t DAT_004554a4[64];
 #endif
 extern int   DAT_004554c0;
-extern int   DAT_00455608;
-extern int   DAT_00455634;
+extern intptr_t DAT_00455608;
+extern intptr_t DAT_00455634;
 extern char  DAT_00455638[8000];
-extern int   DAT_00457578;
-extern int   DAT_00457584;
+extern intptr_t DAT_00457578;
+extern intptr_t DAT_00457584;
 extern uintptr_t DAT_00458348;
 extern char  DAT_00458350[64];
-extern int   DAT_00458420;
+extern intptr_t DAT_00458420;
 extern int   DAT_00458424;
 extern int   DAT_0044d778;
 extern int   DAT_0044d77c;
@@ -214,7 +218,7 @@ extern int   DAT_00450c28;
 extern int   DAT_00450c2c;
 extern int   DAT_00450c30;
 #define _DAT_00450c30 DAT_00450c30
-extern int   DAT_004511ac;
+extern intptr_t DAT_004511ac;
 extern int   DAT_004512d0;
 extern int   DAT_004512d4;
 extern int   DAT_004512d8;
@@ -331,25 +335,40 @@ extern int   DAT_0044d11c;
 #define _DAT_0044d11c DAT_0044d11c
 extern int   DAT_0044d168;
 extern dat_0044d320_t DAT_0044d320;
-extern int   DAT_0044d324;
+extern int   DAT_0044d324_arr[10];
+#define DAT_0044d324 (DAT_0044d324_arr[0])
+#define DAT_0044d328 (DAT_0044d324_arr[1])
+#define DAT_0044d32c (DAT_0044d324_arr[2])
+#define DAT_0044d330 (DAT_0044d324_arr[3])
+#define DAT_0044d334 (DAT_0044d324_arr[4])
+#define DAT_0044d338 (DAT_0044d324_arr[5])
+#define DAT_0044d33c (DAT_0044d324_arr[6])
+#define DAT_0044d340 (DAT_0044d324_arr[7])
+#define DAT_0044d344 (DAT_0044d324_arr[8])
+#define DAT_0044d348 (DAT_0044d324_arr[9])
 extern int   DAT_0044d34c;
-extern int   DAT_0044d350;
+extern int   DAT_0044d350_arr[11];
+#define DAT_0044d350 (DAT_0044d350_arr[0])
 extern int   DAT_0044d37c;
 extern int   DAT_0044d388;
 extern int   DAT_0044d468;
 extern int   DAT_0044d548;
 extern int   DAT_0044d5a0;
-extern int   DAT_0044d5f8;
-extern int   DAT_0044d610;
-extern int   DAT_0044d614;
-extern int   DAT_0044d61c;
-extern int   DAT_0044d620;
-extern int   DAT_0044d650;
-extern int   DAT_0044d668;
-extern int   DAT_0044d66c;
-extern int   DAT_0044d678;
-extern int   DAT_0044d6a8;
-extern int   DAT_0044d700;
+extern int   DAT_0044d5f8_arr[22];
+#define DAT_0044d5f8 (DAT_0044d5f8_arr[0])
+#define DAT_0044d610 (DAT_0044d5f8_arr[6])
+#define DAT_0044d614 (DAT_0044d5f8_arr[7])
+#define DAT_0044d61c (DAT_0044d5f8_arr[9])
+#define DAT_0044d620 (DAT_0044d5f8_arr[10])
+extern int   DAT_0044d650_arr[22];
+#define DAT_0044d650 (DAT_0044d650_arr[0])
+#define DAT_0044d668 (DAT_0044d650_arr[6])
+#define DAT_0044d66c (DAT_0044d650_arr[7])
+#define DAT_0044d678 (DAT_0044d650_arr[10])
+extern int   DAT_0044d6a8_arr[22];
+#define DAT_0044d6a8 (DAT_0044d6a8_arr[0])
+extern int   DAT_0044d700_arr[22];
+#define DAT_0044d700 (DAT_0044d700_arr[0])
 extern int   DAT_0044d754;
 extern int   DAT_0044d760;
 extern int   DAT_0044d764;
@@ -492,6 +511,107 @@ extern int   lf2_last_item_played[400];
 extern int   lf2_last_fixed_pan[80];
 extern int   lf2_last_fixed_vol[80];
 extern int   lf2_last_fixed_played[80];
+
+// Graphics, Windowing, Frame Debugger, Ad Banner & HUD Globals
+extern int   DAT_0044d014;
+extern int   DAT_0044d018;
+extern int   DAT_0044d01c;
+#ifdef _WIN32
+extern RECT  DAT_00453ccc;
+#else
+extern int32_t DAT_00453ccc[4];
+#endif
+extern intptr_t DAT_0044f824;
+extern int   DAT_0044f828;
+extern int   DAT_0044f82c;
+extern int   DAT_0044f830;
+extern int   DAT_0044f834;
+extern int   DAT_0044f838;
+extern int   DAT_0044f83c;
+extern int   DAT_0044f840;
+extern int   DAT_0044f844;
+extern int   DAT_0044f848;
+extern int   DAT_0044f84c;
+extern int   DAT_0044f850;
+extern int   DAT_0044f854;
+extern int   DAT_0044f858;
+extern int   DAT_0044f85c;
+extern int   DAT_0044f860;
+extern int   DAT_0044f864;
+extern int   DAT_0044f868;
+extern int   DAT_0044f86c;
+extern void *DAT_0044f870;
+extern uint  DAT_0044f874;
+extern int   DAT_004527e4;
+
+extern char  DAT_00450c38_buf[64];
+#define DAT_00450c38 (DAT_00450c38_buf[0])
+extern char  DAT_00450e30[104];
+extern char  DAT_00450e98[104];
+extern char  DAT_00450f60_buf[16];
+#define DAT_00450f60 (DAT_00450f60_buf[0])
+extern char  DAT_00451bb8_buf[64];
+#define DAT_00451bb8 (DAT_00451bb8_buf[0])
+extern char  DAT_00451c80_buf[64];
+#define DAT_00451c80 (DAT_00451c80_buf[0])
+
+extern char  DAT_004527b0[64];
+extern char  DAT_00453c68[120];
+extern char  DAT_00453d40[100];
+extern char  DAT_00453da8[100];
+extern int   DAT_004554bc;
+extern uint  DAT_00458418;
+extern int   DAT_0045841c;
+extern int   DAT_004511b4;
+extern int   DAT_004511b8;
+extern int   DAT_004511bc;
+extern uint  DAT_004511c0;
+extern int   DAT_00458578;
+extern int   DAT_0045857c;
+
+extern char  DAT_00454a18_arr[24][100];
+#define DAT_00454a18 (DAT_00454a18_arr[0])
+extern int   DAT_004583b8_arr[24];
+#define DAT_004583b8 (DAT_004583b8_arr[0])
+extern int   DAT_00453c08_arr[24];
+#define DAT_00453c08 (DAT_00453c08_arr[0])
+extern int   DAT_00453f70_arr[24];
+#define DAT_00453f70 (DAT_00453f70_arr[0])
+extern int   DAT_00453ce0_arr[24];
+#define DAT_00453ce0 (DAT_00453ce0_arr[0])
+
+extern char  DAT_004546f8_arr[8][100];
+#define DAT_004546f8 (DAT_004546f8_arr[0])
+#define DAT_0045475c (DAT_004546f8_arr[1][0])
+#define DAT_004547c0 (DAT_004546f8_arr[2][0])
+#define DAT_00454824 (DAT_004546f8_arr[3][0])
+#define DAT_00454888 (DAT_004546f8_arr[4][0])
+#define DAT_004548ec (DAT_004546f8_arr[5][0])
+#define DAT_00454950 (DAT_004546f8_arr[6][0])
+#define DAT_004549b4 (DAT_004546f8_arr[7][0])
+extern int   DAT_00452928_arr[8];
+#define DAT_00452928 (DAT_00452928_arr[0])
+extern int   DAT_004546d0_arr[8];
+#define DAT_004546d0 (DAT_004546d0_arr[0])
+#define DAT_004546d4 (DAT_004546d0_arr[1])
+#define DAT_004546d8 (DAT_004546d0_arr[2])
+#define DAT_004546dc (DAT_004546d0_arr[3])
+#define DAT_004546e0 (DAT_004546d0_arr[4])
+#define DAT_004546e4 (DAT_004546d0_arr[5])
+#define DAT_004546e8 (DAT_004546d0_arr[6])
+#define DAT_004546ec (DAT_004546d0_arr[7])
+extern int   DAT_00453f50_arr[8];
+#define DAT_00453f50 (DAT_00453f50_arr[0])
+
+// Surface registry helpers for lossless 32-bit/64-bit pointer interoperability
+void lf2_surf_register(lf2_bmp_surf_t *surf);
+void lf2_surf_unregister(const lf2_bmp_surf_t *surf);
+lf2_bmp_surf_t *lf2_surf_resolve(uintptr_t val);
+#ifdef _WIN32
+uint32_t lf2_ddsurf_register(LPDIRECTDRAWSURFACE pdds);
+LPDIRECTDRAWSURFACE lf2_ddsurf_resolve(uint32_t handle);
+void lf2_ddsurf_release(uint32_t handle);
+#endif
 
 #ifdef __cplusplus
 }
