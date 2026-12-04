@@ -31,22 +31,22 @@
 <rect x="90.37" y="201.00" width="38.68" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00437400 — spawn_unit (lifted)</title></rect>
 <rect x="129.05" y="201.00" width="38.68" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00429730 — charmenu_flow (partial)</title></rect>
 <rect x="167.73" y="201.00" width="38.68" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00434ab0 — tournament_2on2 (partial)</title></rect>
-<rect x="206.42" y="201.00" width="38.68" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004389a0 — draw_select_rect (compilable)</title></rect>
-<rect x="13.00" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00438ad0 — draw_border_rect (compilable)</title></rect>
-<rect x="59.42" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043bdd0 — create_window (compilable)</title></rect>
-<rect x="105.84" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041b390 — render_replay_hud (raw)</title></rect>
-<rect x="152.26" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00423840 — menu_bg (raw)</title></rect>
-<rect x="198.68" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00423910 — menu_bg_free (raw)</title></rect>
-<rect x="13.00" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00423b00 — ad_banner_render (raw)</title></rect>
-<rect x="59.42" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004242e0 — loading_progress_tick (raw)</title></rect>
-<rect x="105.84" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043a860 — battle_mode_hud (raw)</title></rect>
-<rect x="152.26" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c4a0 — ad_banner_init (raw)</title></rect>
-<rect x="198.68" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c690 — ad_info_reset (raw)</title></rect>
-<rect x="13.00" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c710 — ad_info_save (raw)</title></rect>
-<rect x="59.42" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043d230 — win32_message_pump (raw)</title></rect>
-<rect x="105.84" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043d2c0 — replay_pack_initial_state (raw)</title></rect>
-<rect x="152.26" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e8e0 — load_game_art_clear (raw)</title></rect>
-<rect x="198.68" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e940 — present_backbuffer (raw)</title></rect>
+<rect x="206.42" y="201.00" width="38.68" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041b390 — render_replay_hud (compilable)</title></rect>
+<rect x="13.00" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00423840 — menu_bg (compilable)</title></rect>
+<rect x="59.42" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00423910 — menu_bg_free (compilable)</title></rect>
+<rect x="105.84" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00423b00 — ad_banner_render (compilable)</title></rect>
+<rect x="152.26" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004242e0 — loading_progress_tick (compilable)</title></rect>
+<rect x="198.68" y="239.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004389a0 — draw_select_rect (compilable)</title></rect>
+<rect x="13.00" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00438ad0 — draw_border_rect (compilable)</title></rect>
+<rect x="59.42" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043a860 — battle_mode_hud (compilable)</title></rect>
+<rect x="105.84" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043bdd0 — create_window (compilable)</title></rect>
+<rect x="152.26" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c4a0 — ad_banner_init (compilable)</title></rect>
+<rect x="198.68" y="278.00" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c690 — ad_info_reset (compilable)</title></rect>
+<rect x="13.00" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c710 — ad_info_save (compilable)</title></rect>
+<rect x="59.42" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043d230 — win32_message_pump (compilable)</title></rect>
+<rect x="105.84" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043d2c0 — replay_pack_initial_state (compilable)</title></rect>
+<rect x="152.26" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e8e0 — load_game_art_clear (compilable)</title></rect>
+<rect x="198.68" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e940 — present_backbuffer (compilable)</title></rect>
 <rect x="12.00" y="46.00" width="234.10" height="310.00" fill="none" stroke="#0d1117" stroke-width="2"/>
 <text x="18.00" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">app (27/45)</text>
 </g>
@@ -59,38 +59,38 @@
 <rect x="247.10" y="85.50" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00423940 — text_box (lifted)</title></rect>
 <rect x="288.32" y="85.50" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00423a70 — text_shadow (lifted)</title></rect>
 <rect x="329.53" y="85.50" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0043f010 — surface_blit (lifted)</title></rect>
-<rect x="370.75" y="85.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040bf30 — file_get_frame_width (compilable)</title></rect>
-<rect x="411.97" y="85.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043bec0 — init_display (compilable)</title></rect>
-<rect x="247.10" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401000 — ddraw_create_init (raw)</title></rect>
-<rect x="288.32" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401090 — ddraw_create_flip_surfaces (raw)</title></rect>
-<rect x="329.53" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401110 — ddraw_create_fake_flipper (raw)</title></rect>
-<rect x="370.75" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004011d0 — ddraw_init_windowed_clipper (raw)</title></rect>
-<rect x="411.97" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401250 — ddraw_fill_surface (raw)</title></rect>
-<rect x="247.10" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401290 — gdi_draw_text (raw)</title></rect>
-<rect x="288.32" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401300 — ddraw_full_configure (raw)</title></rect>
-<rect x="329.53" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004013d0 — ddraw_copy_bitmap (raw)</title></rect>
-<rect x="370.75" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401a80 — ddraw_release (raw)</title></rect>
-<rect x="411.97" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401ae0 — window_destroy (raw)</title></rect>
-<rect x="247.10" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401b00 — create_window_windowed (raw)</title></rect>
-<rect x="288.32" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401bf0 — create_window_fullscreen (raw)</title></rect>
-<rect x="329.53" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040bfb0 — file_get_frame_height (raw)</title></rect>
-<rect x="370.75" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c030 — load_bg_surfaces (raw)</title></rect>
-<rect x="411.97" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c0e0 — free_bg_surfaces (raw)</title></rect>
-<rect x="247.10" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00415140 — consume_key_press (raw)</title></rect>
-<rect x="288.32" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00415160 — fill_color_rect (raw)</title></rect>
-<rect x="329.53" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004151d0 — frame_debugger (raw)</title></rect>
-<rect x="370.75" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041a050 — render_default_arena_bg (raw)</title></rect>
-<rect x="411.97" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041b130 — render_hud_status (raw)</title></rect>
-<rect x="247.10" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004236d0 — display_mode (raw)</title></rect>
-<rect x="288.32" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004237e0 — display_validate (raw)</title></rect>
-<rect x="329.53" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c780 — load_ui_surfaces (raw)</title></rect>
-<rect x="370.75" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043cc60 — load_ui_2_surface (raw)</title></rect>
-<rect x="411.97" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e860 — ddraw_check_surfaces (raw)</title></rect>
-<rect x="247.10" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e890 — ddraw_restore (raw)</title></rect>
-<rect x="288.32" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ed10 — ddraw_load_bitmap (raw)</title></rect>
-<rect x="329.53" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ee50 — load_bmp_surface (raw)</title></rect>
-<rect x="370.75" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ef50 — release_surface (raw)</title></rect>
-<rect x="411.97" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043f310 — surface_subrect_blit (raw)</title></rect>
+<rect x="370.75" y="85.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401000 — ddraw_create_init (compilable)</title></rect>
+<rect x="411.97" y="85.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401090 — ddraw_create_flip_surfaces (compilable)</title></rect>
+<rect x="247.10" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401110 — ddraw_create_fake_flipper (compilable)</title></rect>
+<rect x="288.32" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004011d0 — ddraw_init_windowed_clipper (compilable)</title></rect>
+<rect x="329.53" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401250 — ddraw_fill_surface (compilable)</title></rect>
+<rect x="370.75" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401290 — gdi_draw_text (compilable)</title></rect>
+<rect x="411.97" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401300 — ddraw_full_configure (compilable)</title></rect>
+<rect x="247.10" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004013d0 — ddraw_copy_bitmap (compilable)</title></rect>
+<rect x="288.32" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401a80 — ddraw_release (compilable)</title></rect>
+<rect x="329.53" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401ae0 — window_destroy (compilable)</title></rect>
+<rect x="370.75" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401b00 — create_window_windowed (compilable)</title></rect>
+<rect x="411.97" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401bf0 — create_window_fullscreen (compilable)</title></rect>
+<rect x="247.10" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040bf30 — file_get_frame_width (compilable)</title></rect>
+<rect x="288.32" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040bfb0 — file_get_frame_height (compilable)</title></rect>
+<rect x="329.53" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c030 — load_bg_surfaces (compilable)</title></rect>
+<rect x="370.75" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c0e0 — free_bg_surfaces (compilable)</title></rect>
+<rect x="411.97" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00415140 — consume_key_press (compilable)</title></rect>
+<rect x="247.10" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00415160 — fill_color_rect (compilable)</title></rect>
+<rect x="288.32" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004151d0 — frame_debugger (compilable)</title></rect>
+<rect x="329.53" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041a050 — render_default_arena_bg (compilable)</title></rect>
+<rect x="370.75" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041b130 — render_hud_status (compilable)</title></rect>
+<rect x="411.97" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004236d0 — display_mode (compilable)</title></rect>
+<rect x="247.10" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004237e0 — display_validate (compilable)</title></rect>
+<rect x="288.32" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043bec0 — init_display (compilable)</title></rect>
+<rect x="329.53" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c780 — load_ui_surfaces (compilable)</title></rect>
+<rect x="370.75" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043cc60 — load_ui_2_surface (compilable)</title></rect>
+<rect x="411.97" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e860 — ddraw_check_surfaces (compilable)</title></rect>
+<rect x="247.10" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e890 — ddraw_restore (compilable)</title></rect>
+<rect x="288.32" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ed10 — ddraw_load_bitmap (compilable)</title></rect>
+<rect x="329.53" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ee50 — load_bmp_surface (compilable)</title></rect>
+<rect x="370.75" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ef50 — release_surface (compilable)</title></rect>
+<rect x="411.97" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043f310 — surface_subrect_blit (compilable)</title></rect>
 <rect x="246.10" y="46.00" width="208.09" height="310.00" fill="none" stroke="#0d1117" stroke-width="2"/>
 <text x="252.10" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">graphics (8/40)</text>
 </g>
@@ -252,7 +252,7 @@
 <rect x="132.50" y="500.00" width="12.00" height="12.00" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
 <text x="150.50" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Lifted (20)</text>
 <rect x="240.00" y="500.00" width="12.00" height="12.00" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
-<text x="258.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Decompiled RAW/Compilable (324)</text>
+<text x="258.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Decompiled RAW/Compilable (368)</text>
 <rect x="477.50" y="500.00" width="12.00" height="12.00" fill="#6e7681" stroke="#0d1117" stroke-width="0.5"/>
 <text x="495.50" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Unmapped/Stub (0)</text>
 </svg>
