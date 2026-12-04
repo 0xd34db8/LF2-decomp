@@ -277,27 +277,16 @@ void FUN_0043e890(void)
 
 #else
 
-// FUNCTION: LF2 0x00401000
 int FUN_00401000(void **out_dd, void *guid, void *hwnd, int fullscreen) { (void)out_dd; (void)guid; (void)hwnd; (void)fullscreen; return 0; }
-// FUNCTION: LF2 0x00401090
 int FUN_00401090(void *dd, void **out_primary, void **out_back, uint32_t back_buffer_count) { (void)dd; (void)out_primary; (void)out_back; (void)back_buffer_count; return 0; }
-// FUNCTION: LF2 0x00401110
 int FUN_00401110(void *dd, void **out_primary, void **out_back) { (void)dd; (void)out_primary; (void)out_back; return 0; }
-// FUNCTION: LF2 0x004011d0
 int FUN_004011d0(void *dd, void **out_primary, void **out_back, void **out_clipper, void **unused_attached, void *hwnd) { (void)dd; (void)out_primary; (void)out_back; (void)out_clipper; (void)unused_attached; (void)hwnd; return 0; }
-// FUNCTION: LF2 0x00401250
 int FUN_00401250(void *surface, uint32_t color) { (void)surface; (void)color; return 0; }
-// FUNCTION: LF2 0x00401290
 int FUN_00401290(void *surface, const char *text, uint32_t bg_color, uint32_t fg_color, int x, int y) { (void)surface; (void)text; (void)bg_color; (void)fg_color; (void)x; (void)y; return 0; }
-// FUNCTION: LF2 0x00401300
 int FUN_00401300(void *dd, void **out_primary, void **out_back) { (void)dd; (void)out_primary; (void)out_back; return 0; }
-// FUNCTION: LF2 0x004013d0
 int FUN_004013d0(void *pdds, void *hbm, int x, int y, int dx, int dy) { (void)pdds; (void)hbm; (void)x; (void)y; (void)dx; (void)dy; return 0; }
-// FUNCTION: LF2 0x00401a80
 void FUN_00401a80(void) { DAT_00455608 = 0; DAT_00455634 = 0; DAT_00457578 = 0; }
-// FUNCTION: LF2 0x0043e860
 int FUN_0043e860(void) { return 0; }
-// FUNCTION: LF2 0x0043e890
 void FUN_0043e890(void) {}
 
 #endif

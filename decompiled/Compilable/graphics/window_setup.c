@@ -77,11 +77,8 @@ HWND FUN_00401bf0(HINSTANCE hInstance, WNDPROC lpfnWndProc)
 
 #else
 
-// FUNCTION: LF2 0x00401ae0
 void FUN_00401ae0(void) { FUN_00401a80(); }
-// FUNCTION: LF2 0x00401b00
 HWND FUN_00401b00(void *hInstance, void *lpfnWndProc) { (void)hInstance; (void)lpfnWndProc; return NULL; }
-// FUNCTION: LF2 0x00401bf0
 HWND FUN_00401bf0(void *hInstance, void *lpfnWndProc) { (void)hInstance; (void)lpfnWndProc; return NULL; }
 
 #endif
