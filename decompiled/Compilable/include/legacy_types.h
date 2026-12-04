@@ -16,6 +16,8 @@
 #include <winsock.h>
 #include <commdlg.h>
 #include <wininet.h>
+#include <ddraw.h>
+#include <shellapi.h>
 #endif
 
 #ifdef __cplusplus
@@ -427,13 +429,17 @@ typedef struct file {
     uint32_t         head_bmp_mgr;          // 0x6FC
     char             head[40];              // 0x700
     uint32_t         small_bmp_mgr;         // 0x728
-    char             small[36];             // 0x72C
-    uint32_t         bmp_mgrs[10];          // 0x750 - 0x778
-    uint32_t         mirror_bmp_mgrs[10];   // 0x778 - 0x7A0
-    uint32_t         _pad6;                 // 0x7A0 - 0x7A4
+    char             small[40];             // 0x72C - 0x754
+    uint32_t         bmp_mgrs[10];          // 0x754 - 0x77C
+    uint32_t         mirror_bmp_mgrs[10];   // 0x77C - 0x7A4
     frame_t          frames[MAX_FRAMES];    // 0x7A4 - 0x25324
     char             name[60];              // 0x25324 - 0x25360
 } file_t;
+
+_Static_assert(sizeof(file_t) == 0x25360, "file_t must be 152,416 bytes");
+_Static_assert(offsetof(file_t, bmp_mgrs) == 0x754, "file_t.bmp_mgrs must be at +0x754");
+_Static_assert(offsetof(file_t, mirror_bmp_mgrs) == 0x77C, "file_t.mirror_bmp_mgrs must be at +0x77C");
+_Static_assert(offsetof(file_t, frames) == 0x7A4, "file_t.frames must be at +0x7A4");
 
 // 9. World Entity / Character / Weapon Instance (object)
 // Total Size: 0x420 (1056 bytes)
@@ -689,6 +695,25 @@ typedef struct lf2_net_lobby_input {
 _Static_assert(sizeof(lf2_net_lobby_input_t) == 0x138, "lf2_net_lobby_input_t must be 312 bytes");
 _Static_assert(offsetof(lf2_net_lobby_input_t, cursor) == 0x130, "cursor must be at +0x130");
 _Static_assert(offsetof(lf2_net_lobby_input_t, key_count) == 0x134, "key_count must be at +0x134");
+
+// 13. Sprite Sheet / Bitmap Surface Manager (0x1F50 bytes)
+// Holds a 32-bit surface handle slot at +0x000 so sizeof == 0x1F50 on both 32-bit and 64-bit targets.
+typedef struct lf2_bmp_surf {
+    uint32_t        ddraw_handle;                 // +0x000 (non-zero iff DirectDraw surface exists)
+    int32_t         width;                        // +0x004
+    int32_t         height;                       // +0x008
+    int32_t         sub_count;                    // +0x00C
+    int32_t         sub_x[500];                   // +0x010 .. +0x7DF
+    int32_t         sub_y[500];                   // +0x7E0 .. +0xFAF
+    int32_t         sub_w[500];                   // +0xFB0 .. +0x177F
+    int32_t         sub_h[500];                   // +0x1780 .. +0x1F4F
+} lf2_bmp_surf_t;
+
+_Static_assert(sizeof(lf2_bmp_surf_t) == 0x1F50, "lf2_bmp_surf_t must be 8016 bytes");
+_Static_assert(offsetof(lf2_bmp_surf_t, sub_x) == 0x010, "sub_x must be at +0x010");
+_Static_assert(offsetof(lf2_bmp_surf_t, sub_y) == 0x7E0, "sub_y must be at +0x7E0");
+_Static_assert(offsetof(lf2_bmp_surf_t, sub_w) == 0xFB0, "sub_w must be at +0xFB0");
+_Static_assert(offsetof(lf2_bmp_surf_t, sub_h) == 0x1780, "sub_h must be at +0x1780");
 
 #pragma pack(pop)
 
