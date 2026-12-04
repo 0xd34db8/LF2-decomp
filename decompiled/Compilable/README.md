@@ -31,7 +31,7 @@ decompiled/Compilable/
 ├── gameplay/                # Combat dispatcher, hitbox checks, grapple, AI logic, camera bounds
 ├── graphics/                # DirectDraw initialization, blits, clipping, parallax
 ├── net/                     # Lockstep networking, socket initialization, packets
-├── Makefile                 # Static library & test harness build rules (-lz -lws2_32 -lwinmm -lwininet on Windows)
+├── Makefile                 # Static library & test harness build rules (-lz -lws2_32 -lwinmm -lwininet -lgdi32 -lddraw -lshell32 -lole32 on Windows)
 ├── test_legacy.c            # Parity verification test suite
 └── README.md                # Suite architecture, build instructions & routine index
 ```
@@ -61,7 +61,7 @@ To enable standard C compilers (GCC, Clang, MSVC) to compile the raw assembly ps
 
 ## Compilation Instructions
 
-Any individual file or the entire suite can be compiled into object files using standard GCC (UCRT64/MinGW) or Clang, or built and verified together via GNU Make (`mingw32-make -C decompiled/Compilable test`, which links `-lz -lws2_32 -lwinmm -lwininet` on Windows or `-lz` on POSIX):
+Any individual file or the entire suite can be compiled into object files using standard GCC (UCRT64/MinGW) or Clang, or built and verified together via GNU Make (`mingw32-make -C decompiled/Compilable test`, which links `-lz -lws2_32 -lwinmm -lwininet -lgdi32 -lddraw -lshell32 -lole32` on Windows or `-lz` on POSIX):
 
 ```powershell
 # Compile a single routine
@@ -73,14 +73,26 @@ mingw32-make -C decompiled/Compilable test
 
 ---
 
-## Routine Inventory (141 Mapped Routines)
+## Routine Inventory (185 Mapped Routines)
 
 | Virtual Address | File Path | Subsystem | Function Name / Description |
 | :--- | :--- | :--- | :--- |
+| `0x00401000` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw object creation & cooperative level setup |
+| `0x00401090` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw flippable primary & attached backbuffer surface setup |
+| `0x00401110` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw windowed fake-flipper primary & offscreen surface creation |
+| `0x004011d0` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | Windowed DirectDraw clipper attachment & window show setup |
+| `0x00401250` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw surface color-fill blit helper |
+| `0x00401290` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw surface GDI TextOutA text renderer |
+| `0x00401300` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | Fullscreen multi-backbuffer DirectDraw configuration fallback chain |
+| `0x004013d0` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | HBITMAP to DirectDraw surface StretchBlt copy helper |
 | `0x004014e0` | [`audio/sound_load_wav.c`](audio/sound_load_wav.c) | Audio | RIFF WAVE sound buffer loader |
 | `0x00401970` | [`audio/sound_init.c`](audio/sound_init.c) | Audio | DirectSound subsystem initialization |
 | `0x004019b0` | [`audio/sound_init.c`](audio/sound_init.c) | Audio | DirectSound device release & buffer cleanup |
 | `0x00401a30` | [`audio/sound_play.c`](audio/sound_play.c) | Audio | DirectSound voice trigger |
+| `0x00401a80` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw backbuffer, primary surface & device release |
+| `0x00401ae0` | [`graphics/window_setup.c`](graphics/window_setup.c) | Graphics | DirectDraw teardown & Win32 window destruction |
+| `0x00401b00` | [`graphics/window_setup.c`](graphics/window_setup.c) | Graphics | Windowed 794x550 Win32 window registration & creation |
+| `0x00401bf0` | [`graphics/window_setup.c`](graphics/window_setup.c) | Graphics | Fullscreen topmost WS_POPUP Win32 window registration & creation |
 | `0x00401c90` | [`audio/bgm_manager.c`](audio/bgm_manager.c) | Audio | DirectShow COM filter graph init |
 | `0x00401d30` | [`audio/bgm_manager.c`](audio/bgm_manager.c) | Audio | DirectShow interface release & graph teardown |
 | `0x00401da0` | [`audio/bgm_manager.c`](audio/bgm_manager.c) | Audio | DirectShow media file render |
@@ -116,6 +128,9 @@ mingw32-make -C decompiled/Compilable test
 | `0x0040bd90` | [`data/load_dat_sound.c`](data/load_dat_sound.c) | Data | Deduplicated `.dat` sound slot cache & DirectSound volume setup |
 | `0x0040be70` | [`data/calc_frame_coords.c`](data/calc_frame_coords.c) | Data | Sprite sheet UV cell coordinate calculator |
 | `0x0040bf30` | [`graphics/draw_object.c`](graphics/draw_object.c) | Graphics | Frame wait/next helper (`lf2_draw_object` sprite cell lookup) |
+| `0x0040bfb0` | [`graphics/bg_surfaces.c`](graphics/bg_surfaces.c) | Graphics | Frame sprite sheet height lookup (`sub_h`) |
+| `0x0040c030` | [`graphics/bg_surfaces.c`](graphics/bg_surfaces.c) | Graphics | Background parallax layer BMP surface loader |
+| `0x0040c0e0` | [`graphics/bg_surfaces.c`](graphics/bg_surfaces.c) | Graphics | Background parallax layer BMP surface deallocator |
 | `0x0040c160` | [`data/load_bg_dat.c`](data/load_bg_dat.c) | Data | Background descriptor (`bg.dat` / `bg.txt`) parser & checksum |
 | `0x0040c910` | [`data/stage_dat_loader.c`](data/stage_dat_loader.c) | Data | Encrypted `data\stage.dat` wave & enemy spawn table loader |
 | `0x0040d0a0` | [`data/save_dat.c`](data/save_dat.c) | Data | Character `.dat` file serializer |
@@ -144,6 +159,9 @@ mingw32-make -C decompiled/Compilable test
 | `0x004148a0` | [`data/decrypt_dat.c`](data/decrypt_dat.c) | Data | 123-byte header skip & Vigenère cipher decrypter |
 | `0x00414a30` | [`data/decrypt_dat.c`](data/decrypt_dat.c) | Data | Decrypted `.dat` file exporter |
 | `0x00414b70` | [`data/dat_cipher_cli.c`](data/dat_cipher_cli.c) | Data | Interactive `.dat`/`.txt` developer encryption/decryption CLI |
+| `0x00415140` | [`graphics/bg_surfaces.c`](graphics/bg_surfaces.c) | Graphics | Consume latched virtual-key down state (`d` -> `u`) |
+| `0x00415160` | [`graphics/bg_surfaces.c`](graphics/bg_surfaces.c) | Graphics | Backbuffer solid color rectangle fill helper |
+| `0x004151d0` | [`graphics/frame_debugger.c`](graphics/frame_debugger.c) | Graphics | Interactive developer frame, hitbox & attachment-point debugger |
 | `0x00416c70` | [`net/net_lockstep.c`](net/net_lockstep.c) | App | Secret character unlock toggle (`lf2.net`) & replay flag |
 | `0x00416ca0` | [`net/net_lockstep.c`](net/net_lockstep.c) | App | Secret F-key unlock toggle (`herofighter.com`) & replay flag |
 | `0x00416cd0` | [`net/net_lockstep.c`](net/net_lockstep.c) | App | F4 match exit, recording cancel & replay restoration handler |
@@ -171,8 +189,12 @@ mingw32-make -C decompiled/Compilable test
 | `0x00419a60` | [`gameplay/slot_input.c`](gameplay/slot_input.c) | Gameplay | Master per-slot controller / AI input dispatch & loop |
 | `0x00419e40` | [`gameplay/object_init.c`](gameplay/object_init.c) | Gameplay | Global game manager state constructor / existence reset |
 | `0x00419e60` | [`audio/sound_play.c`](audio/sound_play.c) | Audio | Spatialized sound queue flush & DirectSound pan/volume dispatch |
+| `0x0041a050` | [`graphics/bg_surfaces.c`](graphics/bg_surfaces.c) | Graphics | Default arena sky, building, fence & road parallax renderer |
 | `0x0041a250` | [`graphics/parallax_calc.c`](graphics/parallax_calc.c) | Graphics | Background update, parallax layer math & camera bounds (includes `0x0041a2dd` compat alias) |
 | `0x0041a5a0` | [`graphics/draw_object.c`](graphics/draw_object.c) | Graphics | Master scene rendering dispatcher & Z-sorting pass |
+| `0x0041ae60` | [`graphics/hud_render.c`](graphics/hud_render.c) | Graphics | In-game 8-panel HUD portrait, HP, healing-blink & MP gauge renderer |
+| `0x0041b130` | [`graphics/hud_render.c`](graphics/hud_render.c) | Graphics | In-game mode & difficulty label HUD overlay |
+| `0x0041b390` | [`app/hud_overlays.c`](app/hud_overlays.c) | App | Replay author, info & elapsed/total timestamp HUD overlay |
 | `0x0041b5d0` | [`gameplay/camera_stage_bounds.c`](gameplay/camera_stage_bounds.c) | Gameplay | Stage Z/X bounds clamp, entity despawn & smooth camera tracking |
 | `0x0041bc90` | [`net/net_lockstep.c`](net/net_lockstep.c) | Network | Master battle loop, lockstep pacing & input sampling (includes `0x0041c5f0` compat alias) |
 | `0x00422ac0` | [`core/random.c`](core/random.c) | Core | PRNG lookup table re-seed & LCG initialization |
@@ -180,8 +202,14 @@ mingw32-make -C decompiled/Compilable test
 | `0x00422f60` | [`app/vk_to_char.c`](app/vk_to_char.c) | App | Virtual Key to ASCII char translation with shift/caps |
 | `0x00423230` | [`data/control_txt.c`](data/control_txt.c) | Data | Save player key config & grave-accent names (`control.txt`) |
 | `0x00423480` | [`data/control_txt.c`](data/control_txt.c) | Data | Load player key config & grave-accent names (`control.txt`) |
+| `0x004236d0` | [`graphics/window_setup.c`](graphics/window_setup.c) | Graphics | Thread-safe background ad rotation & reload handler |
+| `0x004237e0` | [`graphics/window_setup.c`](graphics/window_setup.c) | Graphics | Ad-banner schedule timestamp validation & HTTP thread trigger |
+| `0x00423840` | [`app/menu_loading.c`](app/menu_loading.c) | App | Randomized menu splash background BMP resource loader |
+| `0x00423910` | [`app/menu_loading.c`](app/menu_loading.c) | App | Menu splash background BMP surface deallocator |
 | `0x00423940` | [`graphics/text_box.c`](graphics/text_box.c) | Graphics | In-game text box string rendering with shadow |
 | `0x00423a70` | [`graphics/text_box.c`](graphics/text_box.c) | Graphics | Drop-shadowed text blit helper |
+| `0x00423b00` | [`app/ad_banner.c`](app/ad_banner.c) | App | Interactive main-menu ad banner, update prompt & click launcher |
+| `0x004242e0` | [`app/menu_loading.c`](app/menu_loading.c) | App | 33ms loading progress ticker, ad grid & cursor renderer |
 | `0x004246b0` | [`app/options_screen.c`](app/options_screen.c) | App | Options & control configuration screen state machine |
 | `0x00429730` | [`app/replay_filename.c`](app/replay_filename.c) | App | Character select menu flow & replay filename formatting (includes `0x0042d080` compat alias) |
 | `0x0042e100` | [`gameplay/attack_process.c`](gameplay/attack_process.c) | Gameplay | Master 4,000-line combat attack effect dispatcher |
@@ -190,14 +218,14 @@ mingw32-make -C decompiled/Compilable test
 | `0x00431d10` | [`app/menu_main.c`](app/menu_main.c) | App | Main menu navigation, replay loader & links |
 | `0x00432ab0` | [`app/tournament.c`](app/tournament.c) | App | Championship tournament bracket state machine |
 | `0x00434ab0` | [`app/tournament_2on2.c`](app/tournament_2on2.c) | App | 2-on-2 championship tournament state machine |
-| `0x00436900` | [`app/battle_setup.c`](app/battle_setup.c) | App | Player/CPU entity spawn helper (interior compat wrapper) |
 | `0x00436fc0` | [`app/stage_advance.c`](app/stage_advance.c) | App | Stage/survival wave advance & player vitals recovery |
 | `0x00437220` | [`app/survival_curtain.c`](app/survival_curtain.c) | App | Stage clear / survival game-over transition curtain |
 | `0x00437400` | [`app/spawn_unit.c`](app/spawn_unit.c) | App | Unit spawn allocation & world object table insert |
 | `0x00437860` | [`app/battle_status.c`](app/battle_status.c) | App | Battle status HUD, reinforcement waves & survival timer |
-| `0x004389a0` | [`app/draw_select_rect.c`](app/draw_select_rect.c) | Graphics | Selection cursor animated border renderer |
-| `0x00438ad0` | [`app/draw_border_rect.c`](app/draw_border_rect.c) | Graphics | Outlined rectangle border renderer |
+| `0x004389a0` | [`app/draw_select_rect.c`](app/draw_select_rect.c) | App | Selection cursor animated border renderer |
+| `0x00438ad0` | [`app/draw_border_rect.c`](app/draw_border_rect.c) | App | Outlined rectangle border renderer |
 | `0x00438b40` | [`app/battle_mode.c`](app/battle_mode.c) | App | Master Battle Mode army & skirmish squad manager |
+| `0x0043a860` | [`app/hud_overlays.c`](app/hud_overlays.c) | App | Battle Mode HUD counters, formation strings & reserve reinforcement spawner |
 | `0x0043b3d0` | [`app/wndproc.c`](app/wndproc.c) | App | Win32 WindowProc, key table & cheat code recognizers |
 | `0x0043bdd0` | [`app/create_window.c`](app/create_window.c) | App | Win32 `CreateWindowEx` setup |
 | `0x0043bec0` | [`graphics/init_display.c`](graphics/init_display.c) | Graphics | DirectDraw 6 display mode initialization |
@@ -205,17 +233,32 @@ mingw32-make -C decompiled/Compilable test
 | `0x0043c0c0` | [`core/http_ad_thread.c`](core/http_ad_thread.c) | Core | WinINet HTTP file downloader with primary/fallback URL retry |
 | `0x0043c240` | [`core/http_ad_thread.c`](core/http_ad_thread.c) | Core | Background ad-banner worker thread (`ad.php` & BMP downloader) |
 | `0x0043c450` | [`core/http_ad_thread.c`](core/http_ad_thread.c) | Core | Thread-safe background ad-banner worker launcher |
+| `0x0043c4a0` | [`app/ad_banner.c`](app/ad_banner.c) | App | Parse `data/adinfo.txt` ad schedule & version configuration |
+| `0x0043c690` | [`app/ad_banner.c`](app/ad_banner.c) | App | Reset `data/adinfo.txt` and ad path globals to defaults |
+| `0x0043c710` | [`app/ad_banner.c`](app/ad_banner.c) | App | Save current ad schedule & version configuration to `data/adinfo.txt` |
+| `0x0043c780` | [`graphics/bmp_surface.c`](graphics/bmp_surface.c) | Graphics | Parse `data/ad%d.txt` banner coordinates, timers & target URLs |
+| `0x0043cc60` | [`graphics/bmp_surface.c`](graphics/bmp_surface.c) | Graphics | Load `sprite/sys/ad%d.bmp` UI surface & 11 sub-rectangle table |
 | `0x0043cf40` | [`app/winmain.c`](app/winmain.c) | App | WinMain entry point & 30.3 FPS game loop |
+| `0x0043d230` | [`app/menu_loading.c`](app/menu_loading.c) | App | Non-blocking single-event Win32 message pump helper |
+| `0x0043d280` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | Free single replay heap buffer slot & clear pointer |
 | `0x0043d2a0` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | Replay recording & playback buffer deallocator |
+| `0x0043d2c0` | [`app/replay_pack.c`](app/replay_pack.c) | App | Pack initial 18-slot match state, player names & PRNG table into 6.49 MB replay buffer |
 | `0x0043db40` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | Per-frame 10-byte replay input recorder |
 | `0x0043dc50` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | Per-frame 10-byte replay input reader |
 | `0x0043dd60` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | LF2 v2.0 replay save, zlib compression & secondary cipher |
 | `0x0043df00` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | Replay difficulty, player name & profile string restorer |
 | `0x0043dfa0` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | Replay memory buffer state unpacking & entity restoration |
 | `0x0043e620` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | LF2 v2.0 replay load, secondary decipher & zlib inflation |
+| `0x0043e860` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw primary & backbuffer surface lost check & restore |
+| `0x0043e890` | [`graphics/ddraw_core.c`](graphics/ddraw_core.c) | Graphics | DirectDraw full surface loss recovery & window re-init handler |
+| `0x0043e8e0` | [`app/menu_loading.c`](app/menu_loading.c) | App | Fullscreen pixel-format probe & backbuffer clear helper |
+| `0x0043e940` | [`app/menu_loading.c`](app/menu_loading.c) | App | DirectDraw primary/backbuffer page flip & windowed present |
 | `0x0043e9a0` | [`app/game_mode_mgr.c`](app/game_mode_mgr.c) | App | Game mode setup & developer cheat switches |
+| `0x0043ed10` | [`graphics/bmp_surface.c`](graphics/bmp_surface.c) | Graphics | Load BMP file or PE bitmap resource onto new DirectDraw surface |
+| `0x0043ee50` | [`graphics/bmp_surface.c`](graphics/bmp_surface.c) | Graphics | Allocate `0x1F50` BMP surface manager, load art & set color key |
+| `0x0043ef50` | [`graphics/bmp_surface.c`](graphics/bmp_surface.c) | Graphics | Release DirectDraw surface held by `lf2_bmp_surf_t` manager |
 | `0x0043ef70` | [`graphics/clip_rect.c`](graphics/clip_rect.c) | Graphics | 2D software clipping against screen boundaries |
 | `0x0043f010` | [`graphics/surface_blit.c`](graphics/surface_blit.c) | Graphics | DirectDraw surface blit wrapper |
-| `0x0043f4b0` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | zlib `compress` buffer wrapper |
-| `0x0043f4d0` | [`data/replay_cipher.c`](data/replay_cipher.c) | Data | zlib `uncompress` buffer wrapper |
-
+| `0x0043f310` | [`graphics/bmp_surface.c`](graphics/bmp_surface.c) | Graphics | DirectDraw unclipped sub-rectangle surface blit helper |
+| `0x0043f4b0` | [`data/replay_cipher.c`](data/replay_cipher.c) | Vendor | zlib `compress` buffer wrapper |
+| `0x0043f4d0` | [`data/replay_cipher.c`](data/replay_cipher.c) | Vendor | zlib `uncompress` buffer wrapper |
