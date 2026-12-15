@@ -12,103 +12,121 @@ namespace lf2 {
 bool stage_manager_t::load_stages(const std::string& filepath)
 {
     std::string decrypted;
-    if (!cipher_t::decrypt_file(filepath, decrypted)) {
+    if (cipher_t::decrypt_file(filepath, decrypted)) {
+        return parse_stage_text(decrypted);
+    }
+
+    // Plaintext fallback for unencrypted stage scripts
+    std::ifstream raw(filepath);
+    if (!raw.is_open()) {
         return false;
     }
-    return parse_stage_text(decrypted);
+    std::stringstream ss;
+    ss << raw.rdbuf();
+    return parse_stage_text(ss.str());
 }
 
+// VERIFIED: LF2 0x0040c910
 bool stage_manager_t::parse_stage_text(const std::string& text)
 {
+    m_stages.clear();
+
     std::istringstream stream(text);
-    std::string line;
+    std::string tok;
+    int32_t stage_id = 0;
 
-    stage_definition_t current_stage;
-    stage_phase_t current_phase;
-    bool in_stage = false;
-    bool in_phase = false;
+    // 0x0040C910..0x0040CE6A: Exact fscanf("%s") token-stream state machine.
+    // Note two authentic binary behaviors preserved here:
+    //  1. Unrecognized tokens (such as "#milk" in "id: 122 x: 100 #milk ratio: 1") are skipped as
+    //     individual tokens without discarding trailing parameters on the same line.
+    //  2. Each "id: <0..59>" inside a <stage> loop resets and binds directly to m_stages[stage_id],
+    //     so stages lacking a closing <stage_end> before the next "<stage> id: N" (like Stage 50
+    //     in shipped data/stage.dat) remain intact in m_stages[50].
+    while (stream >> tok) {
+        if (tok == "<stage>") {
+            stage_definition_t* active_stage = nullptr;
 
-    while (std::getline(stream, line)) {
-        // Strip comments after '#'
-        size_t comment_pos = line.find('#');
-        if (comment_pos != std::string::npos) {
-            line = line.substr(0, comment_pos);
-        }
+            while (stream >> tok && tok != "<stage_end>") {
+                if (tok == "id:") {
+                    if (stream >> stage_id && stage_id >= 0 && stage_id < 60) {
+                        stage_definition_t& dst = m_stages[static_cast<uint32_t>(stage_id)];
+                        dst = stage_definition_t{};
+                        dst.id = static_cast<uint32_t>(stage_id);
+                        active_stage = &dst;
+                    } else {
+                        active_stage = nullptr;
+                    }
+                } else if (tok == "<phase>") {
+                    stage_phase_t phase{};
+                    int32_t default_spawn_x = 500;
+                    std::vector<bool> explicit_x;
 
-        std::istringstream ls(line);
-        std::string token;
-        if (!(ls >> token)) continue;
+                    while (stream >> tok && tok != "<phase_end>") {
+                        if (tok == "bound:") {
+                            if (stream >> phase.bound) {
+                                // 0x0040CB58: bound: sets default x = bound + 0x50 across all 60 phase spawn slots
+                                default_spawn_x = phase.bound + 80;
+                                for (size_t s = 0; s < phase.enemies.size(); ++s) {
+                                    if (!explicit_x[s]) {
+                                        phase.enemies[s].spawn_x = default_spawn_x;
+                                    }
+                                }
+                            }
+                        } else if (tok == "music:") {
+                            stream >> phase.music;
+                        } else if (tok == "when_clear_goto_phase:") {
+                            stream >> phase.when_clear_goto_phase;
+                        } else if (tok == "id:") {
+                            int32_t enemy_id = -1;
+                            if (stream >> enemy_id) {
+                                if (phase.enemies.size() < 60) {
+                                    stage_enemy_spawn_t sp{};
+                                    sp.id = static_cast<uint32_t>(enemy_id);
+                                    sp.spawn_x = default_spawn_x;
+                                    phase.enemies.push_back(sp);
+                                    explicit_x.push_back(false);
+                                }
+                            }
+                        } else if (!phase.enemies.empty()) {
+                            stage_enemy_spawn_t& cur = phase.enemies.back();
+                            if (tok == "x:") {
+                                if (stream >> cur.spawn_x) {
+                                    explicit_x.back() = true;
+                                }
+                            } else if (tok == "y:") {
+                                stream >> cur.spawn_y;
+                            } else if (tok == "hp:") {
+                                stream >> cur.hp;
+                            } else if (tok == "times:") {
+                                stream >> cur.times;
+                            } else if (tok == "reserve:") {
+                                stream >> cur.reserve;
+                            } else if (tok == "<boss>" || tok == "boss:") {
+                                cur.role = 2;
+                                cur.is_boss = true;
+                            } else if (tok == "<soldier>") {
+                                // 0x0040CD5C: <soldier> sets role = 1 and forces times = 50 (0x32)
+                                cur.role = 1;
+                                cur.is_soldier = true;
+                                cur.times = 50;
+                            } else if (tok == "join:") {
+                                stream >> cur.join;
+                            } else if (tok == "join_reserve:") {
+                                stream >> cur.join_reserve;
+                            } else if (tok == "ratio:") {
+                                stream >> cur.ratio;
+                            } else if (tok == "act:") {
+                                stream >> cur.act;
+                            }
+                        }
+                    }
 
-        if (token == "<stage>") {
-            if (in_stage) {
-                m_stages[current_stage.id] = current_stage;
-            }
-            current_stage = stage_definition_t();
-            in_stage = true;
-            std::string key;
-            while (ls >> key) {
-                if (key == "id:") {
-                    ls >> current_stage.id;
-                }
-            }
-        } else if (token == "<stage_end>") {
-            if (in_stage) {
-                m_stages[current_stage.id] = current_stage;
-                in_stage = false;
-            }
-        } else if (token == "<phase>") {
-            current_phase = stage_phase_t();
-            in_phase = true;
-            std::string key;
-            while (ls >> key) {
-                if (key == "bound:") {
-                    ls >> current_phase.bound;
-                }
-            }
-        } else if (token == "<phase_end>") {
-            if (in_phase && in_stage) {
-                current_stage.phases.push_back(current_phase);
-                in_phase = false;
-            }
-        } else if (in_phase) {
-            if (token == "music:") {
-                ls >> current_phase.music;
-            } else if (token == "when_clear_goto_phase:") {
-                ls >> current_phase.when_clear_goto_phase;
-            } else if (token == "id:") {
-                stage_enemy_spawn_t spawn;
-                ls >> spawn.id;
-                std::string param;
-                while (ls >> param) {
-                    if (param == "hp:") {
-                        ls >> spawn.hp;
-                    } else if (param == "times:") {
-                        ls >> spawn.times;
-                    } else if (param == "ratio:") {
-                        ls >> spawn.ratio;
-                    } else if (param == "boss:" || param == "boss" || param == "<boss>") {
-                        spawn.is_boss = true;
-                    } else if (param == "<soldier>") {
-                        spawn.is_soldier = true;
-                    } else if (param == "x:") {
-                        ls >> spawn.spawn_x;
-                    } else if (param == "act:") {
-                        ls >> spawn.act;
-                    } else if (param == "reserve:") {
-                        ls >> spawn.reserve;
-                    } else if (param == "join:") {
-                        ls >> spawn.join;
-                    } else if (param == "join_reserve:") {
-                        ls >> spawn.join_reserve;
+                    if (active_stage != nullptr && active_stage->phases.size() < 100) {
+                        active_stage->phases.push_back(std::move(phase));
                     }
                 }
-                current_phase.enemies.push_back(spawn);
             }
         }
-    }
-
-    if (in_stage) {
-        m_stages[current_stage.id] = current_stage;
     }
 
     return !m_stages.empty();

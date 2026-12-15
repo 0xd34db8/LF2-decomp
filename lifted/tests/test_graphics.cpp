@@ -9,6 +9,9 @@
 #include "background.h"
 #include "renderer.h"
 #include "dat_loader.h"
+#include "cipher.h"
+#include <cstdio>
+#include <fstream>
 
 int main(int argc, char* argv[]) {
     (void)argc;
@@ -222,7 +225,7 @@ int main(int argc, char* argv[]) {
             }
         }
         if (loaded) {
-            assert(bg.name == "HK_Coliseum");
+            assert(bg.name == "HK Coliseum");
             assert(bg.width == 794);
             assert(bg.zboundary_min == 316 && bg.zboundary_max == 442);
             assert(!bg.layers.empty());
@@ -290,6 +293,76 @@ int main(int argc, char* argv[]) {
         } else {
             std::cout << "    [Note] SDL_Init video not supported in this headless environment; skipped." << std::endl;
         }
+    }
+
+    // -------------------------------------------------------------
+    // Test 7: Standalone 0x0040C160 load_bg_dat Binary Parity (Zero .legacy/ Dependency)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing 1:1 load_bg_dat Parser Parity (0x0040c160)..." << std::endl;
+    {
+        // Verify exact RGB565 -> RGB888 conversion including green-channel carry (G6=63 -> +1 into R)
+        assert(lf2::background_t::convert_rect16_to_rgb24(2016u) == 0x00080307u);
+        assert(lf2::background_t::convert_rect16_to_rgb24(0u) == 0x00070707u);
+
+        const std::string bg_script =
+            "name: Lion_Forest_With_Very_Long_Name_Truncated\n"
+            "width: 1600 zboundary: 320 480 perspective: 10 20\n"
+            "shadow: bg\\test\\shadow.bmp custom_lbl 39 11\n"
+            "layer:\n"
+            "  bg\\test\\sky.bmp\n"
+            "  transparency: 1 width: 800 x: 15 y: 25 height: 120 loop: 200 cc: 10 c1: 2 c2: 8\n"
+            "  rect: 2016\n"
+            "layer_end\n"
+            "layer:\n"
+            "  bg\\test\\floor.bmp\n"
+            "  rect: 40179b x: 0 y: 460 width: 794 height: 9\n"
+            "layer_end\n"
+            "layer:\n"
+            "  bg\\test\\truecolor.bmp\n"
+            "  rect32: 1193046 x: 5 y: 6 width: 50 height: 20\n"
+            "layer_end\n";
+
+        const std::string tmp_bg_dat = "_test_tmp_bg_parity.DAT";
+        {
+            std::vector<uint8_t> enc = lf2::cipher_t::encrypt(bg_script);
+            std::ofstream out(tmp_bg_dat, std::ios::binary);
+            assert(out.is_open());
+            out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+        }
+
+        lf2::background_t bg;
+        int32_t crc = 0;
+        assert(bg.load_from_file(tmp_bg_dat, &crc));
+        std::remove(tmp_bg_dat.c_str());
+
+        // 29-char truncation + '_' -> ' ' conversion
+        assert(bg.name.size() == 29);
+        assert(bg.name == "Lion Forest With Very Long Na");
+        assert(bg.width == 1600);
+        assert(bg.zboundary_min == 320 && bg.zboundary_max == 480);
+        assert(bg.perspective[0] == 10 && bg.perspective[1] == 20);
+        assert(bg.shadow_path == "bg\\test\\shadow.bmp");
+        assert(bg.shadow_w == 39 && bg.shadow_h == 11);
+        assert(crc != 0);
+        assert(bg.layers.size() == 3);
+
+        assert(bg.layers[0].transparency == 1);
+        assert(bg.layers[0].width == 800 && bg.layers[0].height == 120);
+        assert(bg.layers[0].x == 15 && bg.layers[0].y == 25);
+        assert(bg.layers[0].loop == 200);
+        assert(bg.layers[0].cc == 10 && bg.layers[0].c1 == 2 && bg.layers[0].c2 == 8);
+        assert(bg.layers[0].is_rect && bg.layers[0].rect_rgb == 0x00080307u);
+
+        // Trailing 'b' typo in "40179b" parsed identically to fscanf("%ld")
+        assert(bg.layers[1].is_rect);
+        assert(bg.layers[1].rect_rgb == lf2::background_t::convert_rect16_to_rgb24(40179u));
+        assert(bg.layers[1].y == 460 && bg.layers[1].width == 794 && bg.layers[1].height == 9);
+
+        // rect32: stores raw 24-bit RGB888 value (1193046 == 0x00123456)
+        assert(bg.layers[2].is_rect && bg.layers[2].rect_rgb == 0x00123456u);
+        assert(bg.layers[2].x == 5 && bg.layers[2].y == 6);
+
+        std::cout << "    0x0040c160 underscore naming, perspective, rect/rect32 & CRC verified!" << std::endl;
     }
 
     std::cout << "[SUCCESS] All Graphics, Sprite Management & Camera Pipeline tests passed 100%!" << std::endl;

@@ -1,5 +1,6 @@
 #include "dat_loader.h"
 #include "cipher.h"
+#include "audio/audio.h"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -16,6 +17,80 @@ static std::string to_lower(std::string_view s) {
         res.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
     }
     return res;
+}
+
+namespace {
+
+// Authentic 400-slot, 20-byte-stride sound path cache (DAT_00455638 / DAT_00458438)
+char s_sound_path_cache[dat_loader_t::SOUND_CACHE_MAX_SLOTS][dat_loader_t::SOUND_CACHE_PATH_STRIDE]{};
+int32_t s_sound_cache_count = 0;
+
+void accumulate_token_crc(std::string_view tok, int32_t* inout_crc) {
+    if (!inout_crc) return;
+    for (size_t u = 0; u < tok.size(); ++u) {
+        *inout_crc += static_cast<int32_t>(static_cast<int8_t>(tok[u])) * static_cast<int32_t>(u);
+    }
+}
+
+} // namespace
+
+// VERIFIED: LF2 0x0040d940
+bool dat_loader_t::is_frame_present(const file_t* file, int32_t frame_id) {
+    if (!file || frame_id < 0 || frame_id >= static_cast<int32_t>(MAX_FRAMES)) {
+        return false;
+    }
+    return static_cast<int8_t>(file->frames[frame_id].present & 0xFFu) == 1;
+}
+
+// VERIFIED: LF2 0x0040bd90
+void dat_loader_t::load_dat_sound_slot(const char* sound_path, int32_t* out_slot, audio_system_t* audio) {
+    if (!sound_path || !out_slot) {
+        return;
+    }
+
+    int32_t idx = 0;
+    if (s_sound_cache_count > 0) {
+        const int32_t limit = std::min<int32_t>(s_sound_cache_count, static_cast<int32_t>(SOUND_CACHE_MAX_SLOTS));
+        while (idx < limit) {
+            if (std::strncmp(sound_path, s_sound_path_cache[idx], SOUND_CACHE_PATH_STRIDE - 1) == 0 &&
+                std::strlen(sound_path) < SOUND_CACHE_PATH_STRIDE) {
+                if (std::strcmp(sound_path, s_sound_path_cache[idx]) == 0) {
+                    *out_slot = idx;
+                    break;
+                }
+            }
+            ++idx;
+        }
+    }
+
+    // Authentic 0x0040BD90 guard: allocates a new slot only when *out_slot == -1
+    if (*out_slot == -1) {
+        *out_slot = s_sound_cache_count;
+        if (audio != nullptr && audio->is_initialized()) {
+            audio->load_sound(static_cast<uint32_t>(s_sound_cache_count), sound_path);
+        }
+        if (s_sound_cache_count >= 0 && s_sound_cache_count < static_cast<int32_t>(SOUND_CACHE_MAX_SLOTS)) {
+            std::memset(s_sound_path_cache[s_sound_cache_count], 0, SOUND_CACHE_PATH_STRIDE);
+            std::strncpy(s_sound_path_cache[s_sound_cache_count], sound_path, SOUND_CACHE_PATH_STRIDE - 1);
+        }
+        s_sound_cache_count = s_sound_cache_count + 1;
+    }
+}
+
+void dat_loader_t::reset_sound_cache() {
+    std::memset(s_sound_path_cache, 0, sizeof(s_sound_path_cache));
+    s_sound_cache_count = 0;
+}
+
+int32_t dat_loader_t::get_sound_cache_count() {
+    return s_sound_cache_count;
+}
+
+const char* dat_loader_t::get_cached_sound_path(int32_t slot) {
+    if (slot < 0 || slot >= s_sound_cache_count || slot >= static_cast<int32_t>(SOUND_CACHE_MAX_SLOTS)) {
+        return nullptr;
+    }
+    return s_sound_path_cache[slot];
 }
 
 // VERIFIED: LF2 0x0040bbf0
@@ -71,7 +146,8 @@ void dat_loader_t::free_file_resources(file_t* file) {
     }
 }
 
-bool dat_loader_t::load_file(file_t* file, const std::string& path, uint32_t id, uint32_t type) {
+bool dat_loader_t::load_file(file_t* file, const std::string& path, uint32_t id, uint32_t type,
+                             int32_t* inout_data_crc) {
     if (!file) return false;
 
     std::string plaintext;
@@ -94,11 +170,12 @@ bool dat_loader_t::load_file(file_t* file, const std::string& path, uint32_t id,
         plaintext = ss.str();
     }
 
-    return parse_content(file, plaintext, id, type);
+    return parse_content(file, plaintext, id, type, inout_data_crc);
 }
 
 // VERIFIED: LF2 0x0040ef70
-bool dat_loader_t::parse_content(file_t* file, const std::string& content, uint32_t id, uint32_t type) {
+bool dat_loader_t::parse_content(file_t* file, const std::string& content, uint32_t id, uint32_t type,
+                                 int32_t* inout_data_crc) {
     if (!file) return false;
 
     init_file(file, id, type);
@@ -113,6 +190,7 @@ bool dat_loader_t::parse_content(file_t* file, const std::string& content, uint3
             std::getline(stream, dummy);
             continue;
         }
+        accumulate_token_crc(token, inout_data_crc);
 
         if (token == "<bmp_begin>") {
             while (stream >> token && token != "<bmp_end>") {
@@ -217,38 +295,26 @@ bool dat_loader_t::parse_content(file_t* file, const std::string& content, uint3
                 } else if (token == "weapon_hit_sound:") {
                     std::string snd_str;
                     if (stream >> snd_str) {
-                        size_t d_pos = snd_str.find_first_of("0123456789");
-                        if (d_pos != std::string::npos) {
-                            try {
-                                int snd_id = std::stoi(snd_str.substr(d_pos));
-                                file->weapon_hit_sound = static_cast<uint32_t>(snd_id);
-                                file->weapon_hit_sound_id = snd_id;
-                            } catch (...) {}
-                        }
+                        file->weapon_hit_sound_id = -1;
+                        load_dat_sound_slot(snd_str.c_str(), &file->weapon_hit_sound_id, &get_audio_system());
+                        file->weapon_hit_sound = (file->weapon_hit_sound_id >= 0)
+                            ? static_cast<uint32_t>(file->weapon_hit_sound_id) : 0u;
                     }
                 } else if (token == "weapon_drop_sound:") {
                     std::string snd_str;
                     if (stream >> snd_str) {
-                        size_t d_pos = snd_str.find_first_of("0123456789");
-                        if (d_pos != std::string::npos) {
-                            try {
-                                int snd_id = std::stoi(snd_str.substr(d_pos));
-                                file->weapon_drop_sound = static_cast<uint32_t>(snd_id);
-                                file->weapon_drop_sound_id = snd_id;
-                            } catch (...) {}
-                        }
+                        file->weapon_drop_sound_id = -1;
+                        load_dat_sound_slot(snd_str.c_str(), &file->weapon_drop_sound_id, &get_audio_system());
+                        file->weapon_drop_sound = (file->weapon_drop_sound_id >= 0)
+                            ? static_cast<uint32_t>(file->weapon_drop_sound_id) : 0u;
                     }
                 } else if (token == "weapon_broken_sound:") {
                     std::string snd_str;
                     if (stream >> snd_str) {
-                        size_t d_pos = snd_str.find_first_of("0123456789");
-                        if (d_pos != std::string::npos) {
-                            try {
-                                int snd_id = std::stoi(snd_str.substr(d_pos));
-                                file->weapon_broken_sound = static_cast<uint32_t>(snd_id);
-                                file->weapon_broken_sound_id = snd_id;
-                            } catch (...) {}
-                        }
+                        file->weapon_broken_sound_id = -1;
+                        load_dat_sound_slot(snd_str.c_str(), &file->weapon_broken_sound_id, &get_audio_system());
+                        file->weapon_broken_sound = (file->weapon_broken_sound_id >= 0)
+                            ? static_cast<uint32_t>(file->weapon_broken_sound_id) : 0u;
                     }
                 } else if (token == "<weapon_strength_list>") {
                     int current_entry_idx = 0;
@@ -336,17 +402,9 @@ bool dat_loader_t::parse_content(file_t* file, const std::string& content, uint3
                     } else if (token == "sound:") {
                         std::string snd_str;
                         if (stream >> snd_str) {
-                            int snd_id = -1;
-                            size_t d_pos = snd_str.find_first_of("0123456789");
-                            if (d_pos != std::string::npos) {
-                                try {
-                                    snd_id = std::stoi(snd_str.substr(d_pos));
-                                } catch (...) {}
-                            }
-                            if (snd_id >= 0) {
-                                frame.sound = static_cast<uint32_t>(snd_id);
-                                frame.sound_id = snd_id;
-                            }
+                            frame.sound_id = -1;
+                            load_dat_sound_slot(snd_str.c_str(), &frame.sound_id, &get_audio_system());
+                            frame.sound = (frame.sound_id >= 0) ? static_cast<uint32_t>(frame.sound_id) : 0u;
                         }
                     } else if (token == "bpoint:") {
                         while (stream >> token && token != "bpoint_end:") {

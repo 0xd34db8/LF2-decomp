@@ -308,12 +308,14 @@ void renderer_t::draw_background(const background_t* bg, int32_t camera_x, int32
         int32_t draw_x = bg->calculate_layer_x(i, camera_x);
         int32_t draw_y = layer.y - camera_y;
 
-        // Solid color fill rect layer (rect: <color> in FUN_0041a250 / FUN_0043f1c0)
+        // Solid color fill rect layer (rect: / rect32: in FUN_0040c160 / FUN_0041a250)
         if (layer.is_rect) {
-            uint16_t c16 = static_cast<uint16_t>(layer.rect_color);
-            uint8_t r = static_cast<uint8_t>(((c16 >> 11) & 0x1F) * 255 / 31);
-            uint8_t g = static_cast<uint8_t>(((c16 >> 5)  & 0x3F) * 255 / 63);
-            uint8_t b = static_cast<uint8_t>((c16         & 0x1F) * 255 / 31);
+            const uint32_t rgb = layer.has_rgb24
+                ? layer.rect_rgb
+                : background_t::convert_rect16_to_rgb24(static_cast<uint32_t>(layer.rect_color));
+            const uint8_t r = static_cast<uint8_t>((rgb >> 16) & 0xFFu);
+            const uint8_t g = static_cast<uint8_t>((rgb >> 8)  & 0xFFu);
+            const uint8_t b = static_cast<uint8_t>(rgb         & 0xFFu);
             draw_rect(draw_x, draw_y, layer.width, layer.height, r, g, b, 255, true);
             continue;
         }

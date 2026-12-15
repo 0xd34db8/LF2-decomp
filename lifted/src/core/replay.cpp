@@ -32,6 +32,20 @@ const char REPLAY_CIPHER_KEY[1346] =
     "4560917823930958595902590348502849013447219021702137581587201862046127045607"
     "28165786150742721078651876243654514385454647567496547";
 
+// 1:1 Parity with 0x0043D280: Free single heap buffer pointer slot and null it out
+// VERIFIED: LF2 0x0043d280
+void replay_free_buffer_slot(uint8_t*& ptr_slot) {
+    if (ptr_slot != nullptr) {
+        delete[] ptr_slot;
+        ptr_slot = nullptr;
+    }
+}
+
+void replay_free_buffer_slot(std::vector<uint8_t>& buffer_slot) {
+    buffer_slot.clear();
+    buffer_slot.shrink_to_fit();
+}
+
 // 1:1 Parity with 0x0043DD60 secondary obfuscation cipher encryption
 void replay_cipher_encrypt(uint8_t* buffer, size_t size) {
     if (!buffer || size == 0) return;
@@ -350,6 +364,7 @@ bool replay_recorder_t::finish_recording() {
         out.write(reinterpret_cast<const char*>(&comp_sz), sizeof(comp_sz));
         out.write(reinterpret_cast<const char*>(comp.data()), comp.size());
         out.close();
+        replay_free_buffer_slot(m_raw_block);
         m_recording = false;
         return true;
     }
@@ -398,7 +413,7 @@ bool replay_recorder_t::finish_recording() {
 
 void replay_recorder_t::cancel_recording() {
     m_frames.clear();
-    m_raw_block.clear();
+    replay_free_buffer_slot(m_raw_block);
     m_authentic_frame_count = 0;
     m_authentic_v2 = false;
     m_recording = false;
@@ -569,11 +584,11 @@ bool replay_player_t::read_frame_10(replay_frame_10_t& out_rec, int32_t current_
     return true;
 }
 
-// LIFTED: LF2 0x0043d2a0
+// VERIFIED: LF2 0x0043d2a0
 void replay_player_t::close() {
     m_loaded = false;
     m_frames.clear();
-    m_raw_block.clear();
+    replay_free_buffer_slot(m_raw_block);
     m_current_frame = 0;
 }
 
