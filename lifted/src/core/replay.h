@@ -114,6 +114,10 @@ enum class replay_format_t {
     AUTHENTIC_V2_RAW   // Shipped authentic 6.4MB full buffer deflated with secondary cipher
 };
 
+// 1:1 Parity with 0x0043D280: Releases and nulls out a single heap replay buffer slot
+void replay_free_buffer_slot(uint8_t*& ptr_slot);
+void replay_free_buffer_slot(std::vector<uint8_t>& buffer_slot);
+
 // 1:1 Parity with 0x0043DD60 & 0x0043E620 secondary obfuscation cipher
 void replay_cipher_encrypt(uint8_t* buffer, size_t size);
 void replay_cipher_decrypt(uint8_t* buffer, size_t size);

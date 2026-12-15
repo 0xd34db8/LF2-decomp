@@ -1,10 +1,15 @@
 #include <iostream>
 #include <cassert>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include "cipher.h"
 #include "data_txt.h"
 #include "dat_loader.h"
+#include "audio/audio.h"
+#include "graphics/background.h"
+#include "app/stage.h"
 
 static std::string resolve_test_path(const std::string& rel) {
     if (std::filesystem::exists(rel)) return rel;
@@ -13,7 +18,9 @@ static std::string resolve_test_path(const std::string& rel) {
     return "";
 }
 
-int main() {
+int main(int argc, char* argv[]) {
+    (void)argc;
+    (void)argv;
     std::cout << "=== Little Fighter 2 Data-Driven Core Verification ===" << std::endl;
 
     // -------------------------------------------------------------
@@ -168,6 +175,241 @@ int main() {
         delete reloaded_file;
     } else {
         std::cout << "    (Authentic data/davis.dat skipped: not found in test path)" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 6: Frame Presence Check (0x0040D940)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Frame Presence Validation (0x0040d940)..." << std::endl;
+    {
+        auto* f = new lf2::file_t();
+        std::memset(f, 0, sizeof(lf2::file_t));
+        f->frames[0].present = 1;
+        f->frames[1].present = 0;
+        f->frames[2].present = 2;          // Low byte != 1 -> false
+        f->frames[399].present = 0x0101u;  // Low byte == 1 -> true
+
+        assert(!lf2::dat_loader_t::is_frame_present(nullptr, 0));
+        assert(!lf2::dat_loader_t::is_frame_present(f, -1));
+        assert(!lf2::dat_loader_t::is_frame_present(f, 400));
+        assert(lf2::dat_loader_t::is_frame_present(f, 0));
+        assert(!lf2::dat_loader_t::is_frame_present(f, 1));
+        assert(!lf2::dat_loader_t::is_frame_present(f, 2));
+        assert(lf2::dat_loader_t::is_frame_present(f, 399));
+        delete f;
+    }
+
+    // -------------------------------------------------------------
+    // Test 7: Deduplicated .dat Sound Slot Cache Loader (0x0040BD90)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Deduplicated .dat Sound Slot Cache (0x0040bd90)..." << std::endl;
+    {
+        lf2::dat_loader_t::reset_sound_cache();
+        assert(lf2::dat_loader_t::get_sound_cache_count() == 0);
+
+        int32_t s0 = -1, s1 = -1, s_dup = -1, s_preset = 77;
+        lf2::dat_loader_t::load_dat_sound_slot(nullptr, &s0, nullptr);
+        assert(s0 == -1 && lf2::dat_loader_t::get_sound_cache_count() == 0);
+
+        lf2::dat_loader_t::load_dat_sound_slot("data\\001.wav", &s0, nullptr);
+        lf2::dat_loader_t::load_dat_sound_slot("data\\021.wav", &s1, nullptr);
+        lf2::dat_loader_t::load_dat_sound_slot("data\\001.wav", &s_dup, nullptr);
+        // Authentic quirk: when *out_slot != -1 and path is a cache miss, *out_slot stays unchanged
+        lf2::dat_loader_t::load_dat_sound_slot("data\\099.wav", &s_preset, nullptr);
+
+        assert(s0 == 0 && s1 == 1 && s_dup == 0);
+        assert(s_preset == 77);
+        assert(lf2::dat_loader_t::get_sound_cache_count() == 2);
+        assert(std::string(lf2::dat_loader_t::get_cached_sound_path(0)) == "data\\001.wav");
+        assert(std::string(lf2::dat_loader_t::get_cached_sound_path(1)) == "data\\021.wav");
+
+        // Verify integration with dat_loader_t::parse_content weapon & frame sound fields
+        const std::string snd_dat_txt =
+            "<bmp_begin>\n"
+            "name: TestWeapon\n"
+            "weapon_hit_sound: data\\021.wav\n"
+            "weapon_drop_sound: data\\broken.wav\n"
+            "weapon_broken_sound: data\\001.wav\n"
+            "<bmp_end>\n"
+            "<frame> 0 idle\n"
+            "  pic: 0 state: 0 wait: 2 next: 0 sound: data\\broken.wav\n"
+            "<frame_end>\n";
+        auto* wf = new lf2::file_t();
+        assert(lf2::dat_loader_t::parse_content(wf, snd_dat_txt, 100, 1));
+        assert(wf->weapon_hit_sound_id == 1);    // Hit existing "data\021.wav"
+        assert(wf->weapon_drop_sound_id == 2);   // Newly allocated non-numeric "data\broken.wav"
+        assert(wf->weapon_broken_sound_id == 0); // Hit existing "data\001.wav"
+        assert(wf->frames[0].sound_id == 2);     // Hit deduplicated "data\broken.wav"
+        lf2::dat_loader_t::free_file_resources(wf);
+        delete wf;
+        lf2::dat_loader_t::reset_sound_cache();
+    }
+
+    // -------------------------------------------------------------
+    // Test 8: Master Manifest Loader, Arena 99 Defaults & CRC (0x004122F0)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Master data.txt Manifest Orchestrator & Arena 99 Defaults (0x004122f0)..." << std::endl;
+    {
+        lf2::data_txt_t manifest;
+        const auto& arena99 = manifest.get_default_arena();
+        assert(arena99.name == "Lee On Road");
+        assert(arena99.random_label == "Random");
+        assert(arena99.width == 2400);
+        assert(arena99.zboundary_min == 350 && arena99.zboundary_max == 470);
+        assert(arena99.shadow_w == 37 && arena99.shadow_h == 9);
+        assert(arena99.shadow_name == "shadow1");
+        assert(arena99.back_layers[0] == "back99_1" &&
+               arena99.back_layers[1] == "back99_2" &&
+               arena99.back_layers[2] == "back99_3");
+
+        const std::string tmp_obj_dat = "_test_manifest_obj.dat";
+        const std::string tmp_bg_dat  = "_test_manifest_bg.dat";
+        const std::string tmp_stg_dat = "_test_manifest_stage.dat";
+        const std::string tmp_manifest = "_test_manifest_data.txt";
+
+        {
+            auto enc_obj = lf2::cipher_t::encrypt(
+                "<bmp_begin>\nname: MiniHero\nwalking_speed 4.5\n<bmp_end>\n"
+                "<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+            std::ofstream f(tmp_obj_dat, std::ios::binary);
+            f.write(reinterpret_cast<const char*>(enc_obj.data()), static_cast<std::streamsize>(enc_obj.size()));
+        }
+        {
+            auto enc_bg = lf2::cipher_t::encrypt(
+                "name: Forest_Test\nwidth: 1200 zboundary: 310 460\n"
+                "layer:\n bg\\forest.bmp\n width: 900 x: 0 y: 100\nlayer_end\n");
+            std::ofstream f(tmp_bg_dat, std::ios::binary);
+            f.write(reinterpret_cast<const char*>(enc_bg.data()), static_cast<std::streamsize>(enc_bg.size()));
+        }
+        {
+            auto enc_stg = lf2::cipher_t::encrypt(
+                "<stage>\nid: 1\n<phase>\nbound: 700\nid: 11 <soldier>\n<phase_end>\n<stage_end>\n");
+            std::ofstream f(tmp_stg_dat, std::ios::binary);
+            f.write(reinterpret_cast<const char*>(enc_stg.data()), static_cast<std::streamsize>(enc_stg.size()));
+        }
+        {
+            std::ofstream f(tmp_manifest);
+            f << "<object>\nid: 11 type: 0 file: " << tmp_obj_dat << "\n<object_end>\n"
+              << "<background>\nid: 4 file: " << tmp_bg_dat << "\n<background_end>\n";
+        }
+
+        std::vector<lf2::file_t*> loaded_files;
+        std::vector<lf2::background_t> loaded_bgs;
+        lf2::stage_manager_t loaded_stages;
+        assert(manifest.load_manifest_assets(tmp_manifest, loaded_files, loaded_bgs, &loaded_stages, tmp_stg_dat));
+        assert(loaded_files.size() == 1);
+        assert(std::string(loaded_files[0]->name) == "MiniHero");
+        assert(loaded_bgs.size() == 1);
+        assert(loaded_bgs[0].name == "Forest Test" && loaded_bgs[0].width == 1200);
+        assert(loaded_stages.get_stage(1) != nullptr);
+        assert(loaded_stages.get_stage(1)->phases[0].enemies[0].times == 50);
+        assert(manifest.get_data_crc() != 0);
+
+        for (auto* fp : loaded_files) {
+            lf2::dat_loader_t::free_file_resources(fp);
+            delete fp;
+        }
+        std::remove(tmp_obj_dat.c_str());
+        std::remove(tmp_bg_dat.c_str());
+        std::remove(tmp_stg_dat.c_str());
+        std::remove(tmp_manifest.c_str());
+    }
+
+    // -------------------------------------------------------------
+    // Test 9: Developer Cipher CLI VK Translator & State Machine (0x00414450 & 0x00414B70)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Cipher CLI VK Translator & Interactive State Machine (0x00414450 & 0x00414b70)..." << std::endl;
+    {
+        assert(lf2::cipher_cli_vk_to_char(0x20, false, false) == ' ');
+        assert(lf2::cipher_cli_vk_to_char('A', false, false) == 'a');
+        assert(lf2::cipher_cli_vk_to_char('A', true,  false) == 'A');
+        assert(lf2::cipher_cli_vk_to_char('A', false, true)  == 'A');
+        assert(lf2::cipher_cli_vk_to_char('A', true,  true)  == 'a');
+        assert(lf2::cipher_cli_vk_to_char(0x65, false, false) == '5');
+        assert(lf2::cipher_cli_vk_to_char(0x6b, false, false) == '+');
+        assert(lf2::cipher_cli_vk_to_char(0xbd, false, false) == '-');
+        assert(lf2::cipher_cli_vk_to_char(0xbd, true,  false) == '_');
+        assert(lf2::cipher_cli_vk_to_char(0xdc, false, false) == '\\');
+        assert(lf2::cipher_cli_vk_to_char(0x31, true,  false) == '!');
+        assert(lf2::cipher_cli_vk_to_char(0x70, false, false) == '\0'); // F1 unmapped
+
+        // Verify 77-entry helpme batch list boundaries
+        assert(std::string(lf2::dat_cipher_cli_t::HELPME_BATCH_FILES[0]) == "data\\template.txt");
+        assert(std::string(lf2::dat_cipher_cli_t::HELPME_BATCH_FILES[76]) == "data\\data.txt");
+
+        const std::string cli_txt = "_cli_rt.txt";
+        const std::string cli_dat = "_cli_rt.dat";
+        const std::string cli_dec = "_cli_dec_tmp.txt";
+        const std::string payload = "name: CliCipherTest\nwalking_speed 6.0\n";
+        {
+            std::ofstream f(cli_txt, std::ios::binary);
+            f << payload;
+        }
+
+        uint8_t keys[lf2::CIPHER_CLI_KEY_TABLE_SIZE];
+        std::memset(keys, 'u', sizeof(keys));
+        lf2::dat_cipher_cli_t cli;
+
+        // State 0 -> press 'E' -> State 1 (Encrypt)
+        keys[0x45] = 'd';
+        cli.step(keys, false, nullptr, cli_dec);
+        assert(cli.get_state() == 1 && keys[0x45] == 'u');
+
+        // Type "_cli_rt.txx", backspace 'x', type 't', press Enter -> produces _cli_rt.dat and returns to State 0
+        auto tap_char = [&](uint32_t vk, bool shift) {
+            keys[0x10] = shift ? 'd' : 'u';
+            keys[vk] = 'd';
+            cli.step(keys, false, nullptr, cli_dec);
+            keys[0x10] = 'u';
+        };
+        tap_char(0xbd, true);  // '_'
+        tap_char('C', false);  // 'c'
+        tap_char('L', false);  // 'l'
+        tap_char('I', false);  // 'i'
+        tap_char(0xbd, true);  // '_'
+        tap_char('R', false);  // 'r'
+        tap_char('T', false);  // 't'
+        tap_char(0xbe, false); // '.'
+        tap_char('T', false);  // 't'
+        tap_char('X', false);  // 'x'
+        tap_char('X', false);  // 'x'
+        assert(cli.get_input() == "_cli_rt.txx");
+        tap_char(0x08, false); // Backspace
+        tap_char('T', false);  // 't'
+        assert(cli.get_input() == "_cli_rt.txt");
+
+        keys[0x0d] = 'd'; // Enter
+        cli.step(keys, false, nullptr, cli_dec);
+        assert(cli.get_state() == 0 && std::filesystem::exists(cli_dat));
+
+        // State 0 -> press 'D' -> State 2 (Decrypt) -> empty Enter cancels back to State 0
+        keys[0x44] = 'd';
+        cli.step(keys, false, nullptr, cli_dec);
+        assert(cli.get_state() == 2);
+        keys[0x0d] = 'd';
+        cli.step(keys, false, nullptr, cli_dec);
+        assert(cli.get_state() == 0);
+
+        // State 0 -> press 'D' -> type "_cli_rt.dat" -> Enter decrypts into cli_dec
+        keys[0x44] = 'd';
+        cli.step(keys, false, nullptr, cli_dec);
+        tap_char(0xbd, true);  tap_char('C', false); tap_char('L', false); tap_char('I', false);
+        tap_char(0xbd, true);  tap_char('R', false); tap_char('T', false); tap_char(0xbe, false);
+        tap_char('D', false);  tap_char('A', false); tap_char('T', false);
+        assert(cli.get_input() == "_cli_rt.dat");
+        keys[0x0d] = 'd';
+        cli.step(keys, false, nullptr, cli_dec);
+        assert(cli.get_state() == 0);
+
+        std::ifstream dec_in(cli_dec, std::ios::binary);
+        assert(dec_in.is_open());
+        std::string restored((std::istreambuf_iterator<char>(dec_in)), std::istreambuf_iterator<char>());
+        dec_in.close();
+        assert(restored == payload);
+
+        std::remove(cli_txt.c_str());
+        std::remove(cli_dat.c_str());
+        std::remove(cli_dec.c_str());
     }
 
     std::cout << "[SUCCESS] All Data-Driven Core tests passed with 100% precision!" << std::endl;

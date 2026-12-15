@@ -1,8 +1,12 @@
 #include <iostream>
 #include <cassert>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
 #include "app/menu.h"
 #include "app/stage.h"
+#include "data/cipher.h"
 #include "gameplay/entity.h"
 
 using namespace lf2;
@@ -169,12 +173,103 @@ void test_authentic_stage_dat_loading()
     }
 }
 
+void test_stage_dat_loader_binary_parity()
+{
+    std::cout << "[+] Testing 1:1 stage_dat_loader Parity (0x0040c910)..." << std::endl;
+    // Also exercises two authentic shipped stage.dat quirks:
+    //  - Stage 50 omitting <stage_end> directly before the next "<stage> id: 0"
+    //  - Inline "#milk" token followed by "ratio: 0.75" on the same line
+    const std::string multiline_script =
+        "<stage> id: 50 #Survival\n"
+        "<phase> bound: 1500\n"
+        "id: 122 x: 100 #milk ratio: 0.75\n"
+        "<phase_end>\n"
+        "<stage>\n"
+        "id: 0\n"
+        "<phase>\n"
+        "bound: 900\n"
+        "music: bgm\\stage1.wma\n"
+        "id: 30 hp: 350 x: 960 y: -20 times: 2 reserve: 1 join: 100 join_reserve: 1 act: 12 ratio: 0.5 <boss>\n"
+        "id: 31 <soldier>\n"
+        "id: 32\n"
+        "when_clear_goto_phase: 2\n"
+        "<phase_end>\n"
+        "<stage_end>\n"
+        "<stage>\n"
+        "id: 60\n"
+        "<phase>\n"
+        "bound: 500\n"
+        "id: 30\n"
+        "<phase_end>\n"
+        "<stage_end>\n";
+
+    const std::string tmp_stage_dat = "_test_tmp_stage_parity.dat";
+    {
+        std::vector<uint8_t> enc = cipher_t::encrypt(multiline_script);
+        std::ofstream out(tmp_stage_dat, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    }
+
+    stage_manager_t mgr;
+    assert(mgr.load_stages(tmp_stage_dat));
+    std::remove(tmp_stage_dat.c_str());
+
+    // Stage 60 is out of [0, 60) range and must be ignored; Stage 50 (missing <stage_end>) & Stage 0 survive!
+    assert(mgr.get_stage(60) == nullptr);
+    assert(mgr.get_stage_count() == 2);
+
+    const stage_definition_t* st50 = mgr.get_stage(50);
+    assert(st50 != nullptr && st50->phases.size() == 1);
+    assert(st50->phases[0].enemies.size() == 1);
+    assert(st50->phases[0].enemies[0].id == 122 && st50->phases[0].enemies[0].spawn_x == 100);
+    assert(std::fabs(st50->phases[0].enemies[0].ratio - 0.75) < 1e-9);
+
+    const stage_definition_t* st0 = mgr.get_stage(0);
+    assert(st0 != nullptr && st0->phases.size() == 1);
+    const stage_phase_t& ph0 = st0->phases[0];
+    assert(ph0.bound == 900);
+    assert(ph0.music == "bgm\\stage1.wma");
+    assert(ph0.when_clear_goto_phase == 2);
+    assert(ph0.enemies.size() == 3);
+
+    // Spawn 0: explicit boss attributes
+    assert(ph0.enemies[0].id == 30);
+    assert(ph0.enemies[0].hp == 350);
+    assert(ph0.enemies[0].spawn_x == 960);
+    assert(ph0.enemies[0].spawn_y == -20);
+    assert(ph0.enemies[0].times == 2);
+    assert(ph0.enemies[0].reserve == 1);
+    assert(ph0.enemies[0].join == 100);
+    assert(ph0.enemies[0].join_reserve == 1);
+    assert(ph0.enemies[0].act == 12);
+    assert(std::fabs(ph0.enemies[0].ratio - 0.5) < 1e-9);
+    assert(ph0.enemies[0].is_boss && ph0.enemies[0].role == 2);
+
+    // Spawn 1: <soldier> sets role=1, times=50, and inherits default x = bound + 80 = 980, hp=500, act=9
+    assert(ph0.enemies[1].id == 31);
+    assert(ph0.enemies[1].is_soldier && ph0.enemies[1].role == 1);
+    assert(ph0.enemies[1].times == 50);
+    assert(ph0.enemies[1].spawn_x == 980);
+    assert(ph0.enemies[1].hp == 500);
+    assert(ph0.enemies[1].act == 9);
+    assert(ph0.enemies[1].ratio == 0.0);
+
+    // Spawn 2: unadorned spawn inherits all authentic binary defaults
+    assert(ph0.enemies[2].id == 32);
+    assert(ph0.enemies[2].hp == 500 && ph0.enemies[2].times == 1 && ph0.enemies[2].act == 9);
+    assert(ph0.enemies[2].spawn_x == 980 && ph0.enemies[2].spawn_y == 0 && ph0.enemies[2].role == 0);
+
+    std::cout << "    0x0040c910 multi-line tokens, bound+80 default x, <soldier> times=50 & defaults verified!" << std::endl;
+}
+
 int main()
 {
     std::cout << "=== Little Fighter 2 Stage Mode & Menu Management Tests ===" << std::endl;
     test_battle_setup_characters();
     test_stage_parser_and_progression();
     test_authentic_stage_dat_loading();
+    test_stage_dat_loader_binary_parity();
     std::cout << "[SUCCESS] All Stage Mode & Menu Management tests passed with 100% precision!" << std::endl;
     return 0;
 }

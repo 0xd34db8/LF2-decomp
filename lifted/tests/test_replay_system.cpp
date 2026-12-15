@@ -301,6 +301,32 @@ void test_authentic_10byte_replay_and_backup() {
     std::cout << "    Authentic 0x630E18 replay recording, 150-frame HP checksum, and backup/restore verified!" << std::endl;
 }
 
+void test_replay_buffer_slot_free() {
+    std::cout << "[+] Testing Replay Buffer Slot Deallocator (0x0043D280 & 0x0043D2A0)..." << std::endl;
+
+    // 1. Raw pointer slot overload: frees non-null heap buffer & nulls slot; no-ops on null
+    uint8_t* raw_slot = new uint8_t[1024];
+    raw_slot[0] = 0x42;
+    replay_free_buffer_slot(raw_slot);
+    assert(raw_slot == nullptr);
+    replay_free_buffer_slot(raw_slot); // Must safely no-op when already nullptr
+    assert(raw_slot == nullptr);
+
+    // 2. Vector slot overload & recorder/player teardown release full 6.49 MB heap capacity
+    std::vector<uint8_t> vec_slot(AUTHENTIC_LFR_BLOCK_SIZE, 0xAB);
+    assert(vec_slot.capacity() >= AUTHENTIC_LFR_BLOCK_SIZE);
+    replay_free_buffer_slot(vec_slot);
+    assert(vec_slot.empty() && vec_slot.capacity() == 0);
+
+    replay_recorder_t rec;
+    assert(rec.start_authentic_recording(1, 0, 0, 0, "_unused_cancel.lfr"));
+    assert(rec.get_raw_block().size() == AUTHENTIC_LFR_BLOCK_SIZE);
+    rec.cancel_recording();
+    assert(rec.get_raw_block().empty() && rec.get_raw_block().capacity() == 0);
+
+    std::cout << "    Replay heap buffer slot release & nulling verified 100%!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -312,6 +338,7 @@ int main(int argc, char* argv[]) {
     test_replay_record_and_playback();
     test_dual_format_playback();
     test_authentic_10byte_replay_and_backup();
+    test_replay_buffer_slot_free();
 
     std::cout << "[SUCCESS] All Replay & Save System tests passed with 100% precision!" << std::endl;
     return 0;
