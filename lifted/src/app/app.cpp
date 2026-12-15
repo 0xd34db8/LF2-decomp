@@ -5,6 +5,7 @@
 #include "gameplay/grapple.h"
 #include "gameplay/weapon.h"
 #include "core/random.h"
+#include "core/joystick.h"
 #include "audio/bgm.h"
 #include <iostream>
 #include <cstring>
@@ -341,8 +342,9 @@ bool app_t::init(int width, int height, bool fullscreen, bool test_mode) {
         get_audio_system().preload_fixed_battle_sounds();
     }
 
-    // Load authentic Player Controls from control.txt (0x00423480)
+    // Load authentic Player Controls from control.txt (0x00423480) and probe joysticks (0x0043bf10)
     m_control_cfg.load_from_file("data/control.txt");
+    joystick_init();
 
     change_scene(scene_t::TITLE);
     reset_input();
@@ -360,6 +362,7 @@ void app_t::shutdown() {
     }
     m_graphics.clear_textures();
     m_graphics.set_sdl_renderer(nullptr);
+    joystick_shutdown();
     get_audio_system().cleanup();
 
     if (m_renderer) {

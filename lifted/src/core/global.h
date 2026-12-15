@@ -20,6 +20,7 @@ struct global_t {
     file_t*     files[MAX_FILES];               // (65 pointers)
 
     // Lifted game logic methods
+    void reset_state();
     void teleport(uint32_t teleported_id, uint32_t teleport_to);
     void does_attack_success(uint32_t attacker_id, uint32_t injured_id, uint32_t mode);
     void attack_process(uint32_t attacker_id, int32_t counter_12 = 0);

@@ -8,6 +8,12 @@
 #include "file.h"
 #include "object.h"
 #include "global.h"
+#include "core/random.h"
+#include "core/joystick.h"
+#include "core/ad_stubs.h"
+#include <climits>
+#include <cstdlib>
+#include <cstring>
 
 using namespace lf2;
 
@@ -35,6 +41,9 @@ int main() {
     assert(sizeof(frame_t) == 0x178);
     assert(sizeof(file_t) == 0x25360);
     assert(sizeof(object_t) == 0x420);
+    assert(sizeof(joystick_slot_t) == 0x30);
+    assert(offsetof(joystick_slot_t, up) == 0x20);
+    assert(offsetof(joystick_slot_t, buttons) == 0x24);
 #if INTPTR_MAX == INT32_MAX
     assert(sizeof(global_t) == 0x8D8);
     assert(offsetof(global_t, files) == 0x7D4);
@@ -176,6 +185,85 @@ int main() {
     game.does_attack_success(0, 1, 0);
     assert(rudolf.successful_attacks == 0);
     std::cout << "    Z-out-of-bounds correctly ignored: " << rudolf.successful_attacks << std::endl;
+
+    // Test 0x004034E0: lf2_abs fast integer absolute value (including INT32_MIN two's-complement wrap)
+    std::cout << "\n[+] Testing 1:1 lifted lf2_abs (0x004034e0)..." << std::endl;
+    assert(lf2_abs(0) == 0);
+    assert(lf2_abs(1) == 1);
+    assert(lf2_abs(-1) == 1);
+    assert(lf2_abs(794) == 794);
+    assert(lf2_abs(-794) == 794);
+    assert(lf2_abs(INT32_MAX) == INT32_MAX);
+    assert(lf2_abs(INT32_MIN) == INT32_MIN);
+
+    // Test 0x00422AC0: lf2_random_reseed circular 3,000-byte PRNG table reseed
+    std::cout << "[+] Testing 1:1 lifted lf2_random_reseed (0x00422ac0)..." << std::endl;
+    lf2_random_reset();
+    lf2_random_set_reseed_flag(1);
+    std::srand(12345);
+    int expected_last = 0;
+    uint8_t expected_tbl[3000];
+    for (int i = 0; i < 3000; ++i) {
+        expected_last = std::rand();
+        expected_tbl[i] = static_cast<uint8_t>((expected_last % 0xFF) + 1);
+    }
+    std::srand(12345);
+    int32_t reseed_ret = lf2_random_reseed();
+    assert(reseed_ret == static_cast<int32_t>(expected_last / 0xFF));
+    assert(lf2_random_get_reseed_flag() == 0);
+    const uint8_t* active_tbl = lf2_random_active_table();
+    for (int i = 0; i < 3000; ++i) {
+        assert(active_tbl[i] >= 1 && active_tbl[i] <= 255);
+        assert(active_tbl[i] == expected_tbl[i]);
+    }
+    // Verify lf2_random consumes the newly reseeded table
+    int r_val = lf2_random(0, 1000);
+    assert(r_val == static_cast<int>((static_cast<uint32_t>(expected_tbl[1]) + 1u) % 1000u));
+    lf2_random_reset();
+
+    // Test 0x0043BF10: joystick_init / joystick_init_slots (48-byte slots, 2-device cap, midpoint math)
+    std::cout << "[+] Testing 1:1 lifted joystick_init (0x0043bf10)..." << std::endl;
+    joystick_slot_t test_slots[4]{};
+    for (int i = 0; i < 4; ++i) {
+        test_slots[i].connected = 99;
+        test_slots[i].xcenter = 777;
+        test_slots[i].ycenter = 888;
+        test_slots[i].up = 'd';
+        test_slots[i].down = 'd';
+        test_slots[i].right = 'd';
+        test_slots[i].left = (i == 2) ? 0x55 : 'u';
+        std::memset(test_slots[i].buttons, 0xFF, sizeof(test_slots[i].buttons));
+    }
+    joystick_device_caps_t fake_caps[3] = {
+        {true,  0,     65535, 100,   60100},
+        {true, -32768, 32767, -1000, 1000},
+        {true,  0,     1024,  0,     1024}, // 3rd device must be ignored (dev < 2 cap)
+    };
+    joystick_init_slots(test_slots, 3, fake_caps);
+    // Slot 0: connected, midpoint (0 + 65535)/2 == 32767, (100 + 60100)/2 == 30100
+    assert(test_slots[0].connected == 1 && test_slots[0].joy_id == 0);
+    assert(test_slots[0].xmin == 0 && test_slots[0].xmax == 65535 && test_slots[0].xcenter == 32767);
+    assert(test_slots[0].ymin == 100 && test_slots[0].ymax == 60100 && test_slots[0].ycenter == 30100);
+    assert(test_slots[0].up == 'u' && test_slots[0].down == 'u' && test_slots[0].right == 'u' && test_slots[0].left == 'u');
+    for (int b = 0; b < 6; ++b) assert(test_slots[0].buttons[b] == 0);
+    for (int b = 6; b < 12; ++b) assert(test_slots[0].buttons[b] == 0xFF); // Only first 6 button bytes zeroed per binary
+    // Slot 1: connected, signed 16-bit midpoint (-32768 + 32767)/2 == 0, (-1000 + 1000)/2 == 0
+    assert(test_slots[1].connected == 1 && test_slots[1].joy_id == 1);
+    assert(test_slots[1].xcenter == 0 && test_slots[1].ycenter == 0);
+    // Slot 2 & 3: unconnected, directional states copied from slot.left
+    assert(test_slots[2].connected == 0 && test_slots[2].xcenter == 0 && test_slots[2].ycenter == 0);
+    assert(test_slots[2].up == 0x55 && test_slots[2].down == 0x55 && test_slots[2].right == 0x55);
+    assert(test_slots[3].connected == 0);
+
+    // Headless SDL2 joystick_init() smoke verification
+    joystick_init();
+    assert(get_joystick_slots() != nullptr);
+    joystick_shutdown();
+
+    // Disabled remote ad stubs return 0 with zero network/file side effects
+    assert(ad_http_download("http://www.littlefighter.com/_ad/ad.php", "http://www.lf2.net/_ad/ad.php", "unused.txt") == 0);
+    assert(ad_thread_proc(nullptr) == 0);
+    ad_thread_start();
 
     std::cout << "\n[SUCCESS] All data structures, binary alignments, and lifted logic verified 100%!" << std::endl;
     return 0;

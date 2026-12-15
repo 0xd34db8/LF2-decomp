@@ -69,6 +69,8 @@ endif
 
 LIB_SRCS = \
 	src/core/random.cpp \
+	src/core/joystick.cpp \
+	src/core/ad_stubs.cpp \
 	src/core/replay.cpp \
 	src/gameplay/teleport.cpp \
 	src/gameplay/attack.cpp \

@@ -9,6 +9,9 @@ namespace lf2 {
 // 1:1 Lift of 0x004061d0: Initializes/resets an object_t instance
 void object_init(object_t* obj);
 
+// 1:1 Lift of 0x00419e40: Global game manager constructor / active-slot existence reset
+void global_ctor(global_t* world);
+
 // 1:1 Lift of 0x004061A0: 1D interval betweenness test (checks if b is strictly between a and c)
 // VERIFIED: LF2 0x004061a0
 inline bool is_between(int32_t a, int32_t b, int32_t c) {

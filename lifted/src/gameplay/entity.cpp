@@ -38,6 +38,21 @@ void object_init(object_t* obj)
     obj->ai_target_z = -1000;          // 0x400
 }
 
+// VERIFIED: LF2 0x00419e40
+void global_ctor(global_t* world)
+{
+    if (!world) return;
+    // Exact 1:1 parity with FUN_00419e40: zeroes game_state (+0x000) and is_object_exists[400]
+    // (+0x004..+0x193) while leaving objects[] and files[] pointer tables untouched.
+    world->game_state = 0;
+    std::memset(world->is_object_exists, 0, MAX_OBJECTS);
+}
+
+void global_t::reset_state()
+{
+    global_ctor(this);
+}
+
 // VERIFIED: LF2 0x00406a20
 int32_t object_spawn_opoint(global_t* world, int32_t file_id, int32_t owner, int32_t frame_id,
                             int32_t team, int32_t x, int32_t y, int32_t z,

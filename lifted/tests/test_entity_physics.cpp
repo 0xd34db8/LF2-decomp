@@ -37,6 +37,41 @@ void test_object_init()
     std::cout << "    object_init passed: all offsets, vitals, and tables verified!" << std::endl;
 }
 
+void test_global_ctor()
+{
+    std::cout << "[+] Testing global_ctor (0x00419e40 1:1 parity)..." << std::endl;
+    global_t world{};
+    object_t dummy_obj{};
+    file_t dummy_file{};
+
+    world.game_state = 0xDEADBEEFu;
+    std::memset(world.is_object_exists, 1, sizeof(world.is_object_exists));
+    world.objects[0] = &dummy_obj;
+    world.objects[399] = &dummy_obj;
+    world.files[0] = &dummy_file;
+    world.files[64] = &dummy_file;
+
+    // Null-safety guard
+    global_ctor(nullptr);
+
+    global_ctor(&world);
+    assert(world.game_state == 0);
+    for (size_t i = 0; i < MAX_OBJECTS; ++i) {
+        assert(world.is_object_exists[i] == 0);
+    }
+    // Authentic binary quirk: objects[] and files[] pointer tables must NOT be wiped by 0x00419e40
+    assert(world.objects[0] == &dummy_obj && world.objects[399] == &dummy_obj);
+    assert(world.files[0] == &dummy_file && world.files[64] == &dummy_file);
+
+    world.game_state = 7;
+    world.is_object_exists[42] = 1;
+    world.reset_state();
+    assert(world.game_state == 0 && world.is_object_exists[42] == 0);
+    assert(world.objects[0] == &dummy_obj && world.files[0] == &dummy_file);
+
+    std::cout << "    global_ctor passed: game_state & is_object_exists cleared while preserving pointer tables!" << std::endl;
+}
+
 void test_motion_and_boundaries()
 {
     std::cout << "[+] Testing 3D motion integration and stage boundaries..." << std::endl;
@@ -914,6 +949,7 @@ int main()
 {
     std::cout << "=== Little Fighter 2 Entity Physics & State Machine Tests ===" << std::endl;
     test_object_init();
+    test_global_ctor();
     test_motion_and_boundaries();
     test_jump_gravity_and_landing();
     test_ground_friction();
