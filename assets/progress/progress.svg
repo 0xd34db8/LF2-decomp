@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 976 526" width="976" height="526" role="img" aria-label="LF2 Binary Coverage — 112/183 lifted (61.2%), 183/183 decompiled (100.0%)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 976 526" width="976" height="526" role="img" aria-label="LF2 Binary Coverage — 124/183 lifted (67.8%), 183/183 decompiled (100.0%)">
 <rect x="0.00" y="0.00" width="976.00" height="526.00" fill="#0d1117" stroke="#0d1117" stroke-width="0"/>
-<text x="12.00" y="32.00" font-family="sans-serif" font-size="15" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">LF2 Binary Coverage — 112/183 lifted (61.2%), 183/183 decompiled (100.0%)</text>
+<text x="12.00" y="32.00" font-family="sans-serif" font-size="15" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">LF2 Binary Coverage — 124/183 lifted (67.8%), 183/183 decompiled (100.0%)</text>
 <g><title>app: 27/45 lifted (60.0%), 45/45 RAW</title>
 <rect x="13.00" y="47.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00416c70 — unlock_chars_toggle (verified)</title></rect>
 <rect x="51.68" y="47.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00416ca0 — unlock_fkeys_toggle (verified)</title></rect>
@@ -94,7 +94,7 @@
 <rect x="246.10" y="46.00" width="208.09" height="310.00" fill="none" stroke="#0d1117" stroke-width="2"/>
 <text x="252.10" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">graphics (8/40)</text>
 </g>
-<g><title>gameplay: 37/38 lifted (97.4%), 38/38 RAW</title>
+<g><title>gameplay: 38/38 lifted (100.0%), 38/38 RAW</title>
 <rect x="455.19" y="47.00" width="39.14" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00403270 — teleport (verified)</title></rect>
 <rect x="494.32" y="47.00" width="39.14" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004034f0 — ai_dodge (verified)</title></rect>
 <rect x="533.46" y="47.00" width="39.14" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00403a40 — ai_char_special (verified)</title></rect>
@@ -129,41 +129,41 @@
 <rect x="504.11" y="278.00" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004196f0 — velocity_average (verified)</title></rect>
 <rect x="553.03" y="278.00" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004197a0 — input_unpack_net (verified)</title></rect>
 <rect x="601.95" y="278.00" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004198f0 — input_latch_local (verified)</title></rect>
-<rect x="455.19" y="316.50" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0041b5d0 — camera_stage_bounds (verified)</title></rect>
-<rect x="504.11" y="316.50" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0042e100 — attack_process (verified)</title></rect>
-<rect x="553.03" y="316.50" width="48.92" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00419a60 — input_ai_dispatch (lifted)</title></rect>
-<rect x="601.95" y="316.50" width="48.92" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00419e40 — global_ctor (compilable)</title></rect>
+<rect x="455.19" y="316.50" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00419e40 — global_ctor (verified)</title></rect>
+<rect x="504.11" y="316.50" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0041b5d0 — camera_stage_bounds (verified)</title></rect>
+<rect x="553.03" y="316.50" width="48.92" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0042e100 — attack_process (verified)</title></rect>
+<rect x="601.95" y="316.50" width="48.92" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00419a60 — input_ai_dispatch (lifted)</title></rect>
 <rect x="454.19" y="46.00" width="197.68" height="310.00" fill="none" stroke="#0d1117" stroke-width="2"/>
-<text x="460.19" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">gameplay (37/38)</text>
+<text x="460.19" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">gameplay (38/38)</text>
 </g>
-<g><title>data: 17/25 lifted (68.0%), 25/25 RAW</title>
+<g><title>data: 25/25 lifted (100.0%), 25/25 RAW</title>
 <rect x="652.87" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040bbf0 — frame_ctor (verified)</title></rect>
-<rect x="685.28" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040be70 — calc_frame_coords (verified)</title></rect>
-<rect x="717.70" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040d0a0 — save_dat (verified)</title></rect>
-<rect x="750.11" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040ef70 — load_dat (verified)</title></rect>
-<rect x="782.52" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004143d0 — file_ctor (verified)</title></rect>
-<rect x="814.94" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004146b0 — encrypt_dat (verified)</title></rect>
-<rect x="847.35" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004148a0 — decrypt_dat (verified)</title></rect>
-<rect x="652.87" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00414a30 — decrypt_dat_to_file (verified)</title></rect>
-<rect x="690.68" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00423230 — control_save (verified)</title></rect>
-<rect x="728.50" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00423480 — control_txt (verified)</title></rect>
-<rect x="766.32" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043db40 — replay_write_frame (verified)</title></rect>
-<rect x="804.13" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043dc50 — replay_read_frame (verified)</title></rect>
-<rect x="841.95" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043dd60 — replay_save (verified)</title></rect>
-<rect x="652.87" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043df00 — replay_restore_cfg (verified)</title></rect>
-<rect x="690.68" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043dfa0 — replay_unpack (verified)</title></rect>
-<rect x="728.50" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e620 — replay_load (verified)</title></rect>
-<rect x="766.32" y="134.07" width="37.82" height="43.53" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0043d2a0 — replay_buffers_free (lifted)</title></rect>
-<rect x="804.13" y="134.07" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040bd90 — load_dat_sound_slot (compilable)</title></rect>
-<rect x="841.95" y="134.07" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c160 — load_bg_dat (compilable)</title></rect>
-<rect x="652.87" y="177.60" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c910 — stage_dat_loader (compilable)</title></rect>
-<rect x="690.68" y="177.60" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040d940 — frame_present (compilable)</title></rect>
-<rect x="728.50" y="177.60" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004122f0 — load_data_txt (compilable)</title></rect>
-<rect x="766.32" y="177.60" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00414450 — cipher_cli_vk_to_char (compilable)</title></rect>
-<rect x="804.13" y="177.60" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00414b70 — dat_cipher_cli (compilable)</title></rect>
-<rect x="841.95" y="177.60" width="37.82" height="43.53" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043d280 — replay_buffer_slot_free (compilable)</title></rect>
+<rect x="685.28" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040bd90 — load_dat_sound_slot (verified)</title></rect>
+<rect x="717.70" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040be70 — calc_frame_coords (verified)</title></rect>
+<rect x="750.11" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040c160 — load_bg_dat (verified)</title></rect>
+<rect x="782.52" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040c910 — stage_dat_loader (verified)</title></rect>
+<rect x="814.94" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040d0a0 — save_dat (verified)</title></rect>
+<rect x="847.35" y="47.00" width="32.41" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040d940 — frame_present (verified)</title></rect>
+<rect x="652.87" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040ef70 — load_dat (verified)</title></rect>
+<rect x="690.68" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004122f0 — load_data_txt (verified)</title></rect>
+<rect x="728.50" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004143d0 — file_ctor (verified)</title></rect>
+<rect x="766.32" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00414450 — cipher_cli_vk_to_char (verified)</title></rect>
+<rect x="804.13" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004146b0 — encrypt_dat (verified)</title></rect>
+<rect x="841.95" y="90.53" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004148a0 — decrypt_dat (verified)</title></rect>
+<rect x="652.87" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00414a30 — decrypt_dat_to_file (verified)</title></rect>
+<rect x="690.68" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00414b70 — dat_cipher_cli (verified)</title></rect>
+<rect x="728.50" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00423230 — control_save (verified)</title></rect>
+<rect x="766.32" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00423480 — control_txt (verified)</title></rect>
+<rect x="804.13" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043d280 — replay_buffer_slot_free (verified)</title></rect>
+<rect x="841.95" y="134.07" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043d2a0 — replay_buffers_free (verified)</title></rect>
+<rect x="652.87" y="177.60" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043db40 — replay_write_frame (verified)</title></rect>
+<rect x="690.68" y="177.60" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043dc50 — replay_read_frame (verified)</title></rect>
+<rect x="728.50" y="177.60" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043dd60 — replay_save (verified)</title></rect>
+<rect x="766.32" y="177.60" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043df00 — replay_restore_cfg (verified)</title></rect>
+<rect x="804.13" y="177.60" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043dfa0 — replay_unpack (verified)</title></rect>
+<rect x="841.95" y="177.60" width="37.82" height="43.53" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e620 — replay_load (verified)</title></rect>
 <rect x="651.87" y="46.00" width="228.90" height="176.14" fill="none" stroke="#0d1117" stroke-width="2"/>
-<text x="657.87" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">data (17/25)</text>
+<text x="657.87" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">data (25/25)</text>
 </g>
 <g><title>audio: 19/19 lifted (100.0%), 19/19 RAW</title>
 <rect x="652.87" y="223.14" width="32.41" height="43.95" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004014e0 — sound_load_wav (verified)</title></rect>
@@ -188,17 +188,17 @@
 <rect x="651.87" y="222.14" width="228.90" height="133.86" fill="none" stroke="#0d1117" stroke-width="2"/>
 <text x="657.87" y="239.14" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">audio (19/19)</text>
 </g>
-<g><title>core: 2/8 lifted (25.0%), 8/8 RAW</title>
-<rect x="881.77" y="47.00" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00417170 — random (verified)</title></rect>
-<rect x="922.38" y="47.00" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004171c0 — overlap (verified)</title></rect>
-<rect x="881.77" y="85.25" width="40.62" height="38.25" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004034e0 — abs (compilable)</title></rect>
-<rect x="922.38" y="85.25" width="40.62" height="38.25" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00422ac0 — prng_seed (compilable)</title></rect>
-<rect x="881.77" y="123.50" width="40.62" height="38.25" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043bf10 — joystick_init (compilable)</title></rect>
+<g><title>core: 5/8 lifted (62.5%), 8/8 RAW</title>
+<rect x="881.77" y="47.00" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004034e0 — abs (verified)</title></rect>
+<rect x="922.38" y="47.00" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00417170 — random (verified)</title></rect>
+<rect x="881.77" y="85.25" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004171c0 — overlap (verified)</title></rect>
+<rect x="922.38" y="85.25" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00422ac0 — prng_seed (verified)</title></rect>
+<rect x="881.77" y="123.50" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043bf10 — joystick_init (verified)</title></rect>
 <rect x="922.38" y="123.50" width="40.62" height="38.25" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c0c0 — http_download (compilable)</title></rect>
 <rect x="881.77" y="161.75" width="40.62" height="38.25" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c240 — ad_thread_proc (compilable)</title></rect>
 <rect x="922.38" y="161.75" width="40.62" height="38.25" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c450 — ad_thread_start (compilable)</title></rect>
 <rect x="880.77" y="46.00" width="83.23" height="155.00" fill="none" stroke="#0d1117" stroke-width="2"/>
-<text x="886.77" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">core (2/8)</text>
+<text x="886.77" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">core (5/8)</text>
 </g>
 <g><title>net: 2/8 lifted (25.0%), 8/8 RAW</title>
 <rect x="881.77" y="202.00" width="40.62" height="38.25" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0041bc90 — battle_main_loop (verified)</title></rect>
@@ -224,19 +224,17 @@
 <text x="476.00" y="425.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">19/19 (100%)</text>
 <text x="16.00" y="449.00" font-family="sans-serif" font-size="12" fill="#e6edf3" text-anchor="start">core</text>
 <rect x="112.00" y="438.00" width="240.00" height="14" fill="#6e7681"/>
-<rect x="112.00" y="438.00" width="60.00" height="14" fill="#2ea043"/>
-<rect x="172.00" y="438.00" width="180.00" height="14" fill="#d29922"/>
-<text x="476.00" y="449.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">2/8 (25%)</text>
+<rect x="112.00" y="438.00" width="150.00" height="14" fill="#2ea043"/>
+<rect x="262.00" y="438.00" width="90.00" height="14" fill="#d29922"/>
+<text x="476.00" y="449.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">5/8 (62%)</text>
 <text x="16.00" y="473.00" font-family="sans-serif" font-size="12" fill="#e6edf3" text-anchor="start">data</text>
 <rect x="112.00" y="462.00" width="240.00" height="14" fill="#6e7681"/>
-<rect x="112.00" y="462.00" width="163.20" height="14" fill="#2ea043"/>
-<rect x="275.20" y="462.00" width="76.80" height="14" fill="#d29922"/>
-<text x="476.00" y="473.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">17/25 (68%)</text>
+<rect x="112.00" y="462.00" width="240.00" height="14" fill="#2ea043"/>
+<text x="476.00" y="473.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">25/25 (100%)</text>
 <text x="500.00" y="401.00" font-family="sans-serif" font-size="12" fill="#e6edf3" text-anchor="start">gameplay</text>
 <rect x="596.00" y="390.00" width="240.00" height="14" fill="#6e7681"/>
-<rect x="596.00" y="390.00" width="233.68" height="14" fill="#2ea043"/>
-<rect x="829.68" y="390.00" width="6.32" height="14" fill="#d29922"/>
-<text x="960.00" y="401.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">37/38 (97%)</text>
+<rect x="596.00" y="390.00" width="240.00" height="14" fill="#2ea043"/>
+<text x="960.00" y="401.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">38/38 (100%)</text>
 <text x="500.00" y="425.00" font-family="sans-serif" font-size="12" fill="#e6edf3" text-anchor="start">graphics</text>
 <rect x="596.00" y="414.00" width="240.00" height="14" fill="#6e7681"/>
 <rect x="596.00" y="414.00" width="48.00" height="14" fill="#2ea043"/>
@@ -248,11 +246,11 @@
 <rect x="656.00" y="438.00" width="180.00" height="14" fill="#d29922"/>
 <text x="960.00" y="449.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">2/8 (25%)</text>
 <rect x="12.00" y="500.00" width="12.00" height="12.00" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"/>
-<text x="30.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Verified (92)</text>
-<rect x="132.50" y="500.00" width="12.00" height="12.00" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
-<text x="150.50" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Lifted (20)</text>
-<rect x="240.00" y="500.00" width="12.00" height="12.00" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
-<text x="258.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Decompiled RAW/Compilable (368)</text>
-<rect x="477.50" y="500.00" width="12.00" height="12.00" fill="#6e7681" stroke="#0d1117" stroke-width="0.5"/>
-<text x="495.50" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Unmapped/Stub (0)</text>
+<text x="30.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Verified (105)</text>
+<rect x="139.00" y="500.00" width="12.00" height="12.00" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
+<text x="157.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Lifted (19)</text>
+<rect x="246.50" y="500.00" width="12.00" height="12.00" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
+<text x="264.50" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Decompiled RAW/Compilable (368)</text>
+<rect x="484.00" y="500.00" width="12.00" height="12.00" fill="#6e7681" stroke="#0d1117" stroke-width="0.5"/>
+<text x="502.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Unmapped/Stub (0)</text>
 </svg>
