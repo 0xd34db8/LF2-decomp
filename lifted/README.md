@@ -11,7 +11,7 @@ See the [root repository documentation](../README.md) and the [decompiled binary
 ```text
 lifted/
 ├── src/                # Modern C++20 game engine source
-│   ├── app/            # SDL2 window/input, scenes, battle loop, stage/survival/tournament modes
+│   ├── app/            # SDL2 window/input, scenes, battle loop, HUD overlays, stage/survival/tournament modes
 │   ├── audio/          # DirectSound & DirectShow to SDL2 audio mixer, stereo pan & BGM streamer
 │   ├── core/           # Memory layouts (object_t/global_t/frame_t), PRNG, SDL2 joystick slots, ad stubs, replay
 │   ├── data/           # .dat lexer & sound slot cache, data.txt orchestrator, cipher CLI & control.txt parser
