@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 976 526" width="976" height="526" role="img" aria-label="LF2 Binary Coverage — 130/183 lifted (71.0%), 183/183 decompiled (100.0%)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 976 526" width="976" height="526" role="img" aria-label="LF2 Binary Coverage — 158/183 lifted (86.3%), 183/183 decompiled (100.0%)">
 <rect x="0.00" y="0.00" width="976.00" height="526.00" fill="#0d1117" stroke="#0d1117" stroke-width="0"/>
-<text x="12.00" y="32.00" font-family="sans-serif" font-size="15" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">LF2 Binary Coverage — 130/183 lifted (71.0%), 183/183 decompiled (100.0%)</text>
+<text x="12.00" y="32.00" font-family="sans-serif" font-size="15" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">LF2 Binary Coverage — 158/183 lifted (86.3%), 183/183 decompiled (100.0%)</text>
 <g><title>app: 27/45 lifted (60.0%), 45/45 RAW</title>
 <rect x="13.00" y="47.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00416c70 — unlock_chars_toggle (verified)</title></rect>
 <rect x="51.68" y="47.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00416ca0 — unlock_fkeys_toggle (verified)</title></rect>
@@ -50,49 +50,49 @@
 <rect x="12.00" y="46.00" width="234.10" height="310.00" fill="none" stroke="#0d1117" stroke-width="2"/>
 <text x="18.00" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">app (27/45)</text>
 </g>
-<g><title>graphics: 8/40 lifted (20.0%), 40/40 RAW</title>
-<rect x="247.10" y="47.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0041a250 — background_update (verified)</title></rect>
-<rect x="288.32" y="47.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043ef70 — clip_rect (verified)</title></rect>
-<rect x="329.53" y="47.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0040de30 — draw_entity (lifted)</title></rect>
-<rect x="370.75" y="47.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0041a5a0 — render_scene (lifted)</title></rect>
-<rect x="411.97" y="47.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0041ae60 — render_hud_bars (lifted)</title></rect>
-<rect x="247.10" y="85.50" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00423940 — text_box (lifted)</title></rect>
-<rect x="288.32" y="85.50" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00423a70 — text_shadow (lifted)</title></rect>
-<rect x="329.53" y="85.50" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0043f010 — surface_blit (lifted)</title></rect>
-<rect x="370.75" y="85.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401000 — ddraw_create_init (compilable)</title></rect>
-<rect x="411.97" y="85.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401090 — ddraw_create_flip_surfaces (compilable)</title></rect>
-<rect x="247.10" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401110 — ddraw_create_fake_flipper (compilable)</title></rect>
-<rect x="288.32" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004011d0 — ddraw_init_windowed_clipper (compilable)</title></rect>
-<rect x="329.53" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401250 — ddraw_fill_surface (compilable)</title></rect>
-<rect x="370.75" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401290 — gdi_draw_text (compilable)</title></rect>
-<rect x="411.97" y="124.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401300 — ddraw_full_configure (compilable)</title></rect>
-<rect x="247.10" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004013d0 — ddraw_copy_bitmap (compilable)</title></rect>
-<rect x="288.32" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401a80 — ddraw_release (compilable)</title></rect>
-<rect x="329.53" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401ae0 — window_destroy (compilable)</title></rect>
-<rect x="370.75" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401b00 — create_window_windowed (compilable)</title></rect>
-<rect x="411.97" y="162.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00401bf0 — create_window_fullscreen (compilable)</title></rect>
-<rect x="247.10" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040bf30 — file_get_frame_width (compilable)</title></rect>
-<rect x="288.32" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040bfb0 — file_get_frame_height (compilable)</title></rect>
-<rect x="329.53" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c030 — load_bg_surfaces (compilable)</title></rect>
-<rect x="370.75" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0040c0e0 — free_bg_surfaces (compilable)</title></rect>
-<rect x="411.97" y="201.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00415140 — consume_key_press (compilable)</title></rect>
-<rect x="247.10" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00415160 — fill_color_rect (compilable)</title></rect>
-<rect x="288.32" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004151d0 — frame_debugger (compilable)</title></rect>
-<rect x="329.53" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041a050 — render_default_arena_bg (compilable)</title></rect>
-<rect x="370.75" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0041b130 — render_hud_status (compilable)</title></rect>
-<rect x="411.97" y="239.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004236d0 — display_mode (compilable)</title></rect>
-<rect x="247.10" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004237e0 — display_validate (compilable)</title></rect>
-<rect x="288.32" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043bec0 — init_display (compilable)</title></rect>
-<rect x="329.53" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c780 — load_ui_surfaces (compilable)</title></rect>
-<rect x="370.75" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043cc60 — load_ui_2_surface (compilable)</title></rect>
-<rect x="411.97" y="278.00" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e860 — ddraw_check_surfaces (compilable)</title></rect>
-<rect x="247.10" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043e890 — ddraw_restore (compilable)</title></rect>
-<rect x="288.32" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ed10 — ddraw_load_bitmap (compilable)</title></rect>
-<rect x="329.53" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ee50 — load_bmp_surface (compilable)</title></rect>
-<rect x="370.75" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043ef50 — release_surface (compilable)</title></rect>
-<rect x="411.97" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043f310 — surface_subrect_blit (compilable)</title></rect>
+<g><title>graphics: 36/40 lifted (90.0%), 40/40 RAW</title>
+<rect x="247.10" y="47.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401000 — ddraw_create_init (verified)</title></rect>
+<rect x="288.32" y="47.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401090 — ddraw_create_flip_surfaces (verified)</title></rect>
+<rect x="329.53" y="47.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401110 — ddraw_create_fake_flipper (verified)</title></rect>
+<rect x="370.75" y="47.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004011d0 — ddraw_init_windowed_clipper (verified)</title></rect>
+<rect x="411.97" y="47.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401250 — ddraw_fill_surface (verified)</title></rect>
+<rect x="247.10" y="85.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401290 — gdi_draw_text (verified)</title></rect>
+<rect x="288.32" y="85.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401300 — ddraw_full_configure (verified)</title></rect>
+<rect x="329.53" y="85.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004013d0 — ddraw_copy_bitmap (verified)</title></rect>
+<rect x="370.75" y="85.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401a80 — ddraw_release (verified)</title></rect>
+<rect x="411.97" y="85.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401ae0 — window_destroy (verified)</title></rect>
+<rect x="247.10" y="124.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401b00 — create_window_windowed (verified)</title></rect>
+<rect x="288.32" y="124.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00401bf0 — create_window_fullscreen (verified)</title></rect>
+<rect x="329.53" y="124.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040bf30 — file_get_frame_width (verified)</title></rect>
+<rect x="370.75" y="124.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040bfb0 — file_get_frame_height (verified)</title></rect>
+<rect x="411.97" y="124.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040c030 — load_bg_surfaces (verified)</title></rect>
+<rect x="247.10" y="162.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0040c0e0 — free_bg_surfaces (verified)</title></rect>
+<rect x="288.32" y="162.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00415140 — consume_key_press (verified)</title></rect>
+<rect x="329.53" y="162.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00415160 — fill_color_rect (verified)</title></rect>
+<rect x="370.75" y="162.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004151d0 — frame_debugger (verified)</title></rect>
+<rect x="411.97" y="162.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0041a050 — render_default_arena_bg (verified)</title></rect>
+<rect x="247.10" y="201.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0041a250 — background_update (verified)</title></rect>
+<rect x="288.32" y="201.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0041b130 — render_hud_status (verified)</title></rect>
+<rect x="329.53" y="201.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043bec0 — init_display (verified)</title></rect>
+<rect x="370.75" y="201.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e860 — ddraw_check_surfaces (verified)</title></rect>
+<rect x="411.97" y="201.00" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e890 — ddraw_restore (verified)</title></rect>
+<rect x="247.10" y="239.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043ed10 — ddraw_load_bitmap (verified)</title></rect>
+<rect x="288.32" y="239.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043ee50 — load_bmp_surface (verified)</title></rect>
+<rect x="329.53" y="239.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043ef50 — release_surface (verified)</title></rect>
+<rect x="370.75" y="239.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043ef70 — clip_rect (verified)</title></rect>
+<rect x="411.97" y="239.50" width="41.22" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043f310 — surface_subrect_blit (verified)</title></rect>
+<rect x="247.10" y="278.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0040de30 — draw_entity (lifted)</title></rect>
+<rect x="288.32" y="278.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0041a5a0 — render_scene (lifted)</title></rect>
+<rect x="329.53" y="278.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0041ae60 — render_hud_bars (lifted)</title></rect>
+<rect x="370.75" y="278.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00423940 — text_box (lifted)</title></rect>
+<rect x="411.97" y="278.00" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00423a70 — text_shadow (lifted)</title></rect>
+<rect x="247.10" y="316.50" width="41.22" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x0043f010 — surface_blit (lifted)</title></rect>
+<rect x="288.32" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004236d0 — display_mode (compilable)</title></rect>
+<rect x="329.53" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x004237e0 — display_validate (compilable)</title></rect>
+<rect x="370.75" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c780 — load_ui_surfaces (compilable)</title></rect>
+<rect x="411.97" y="316.50" width="41.22" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043cc60 — load_ui_2_surface (compilable)</title></rect>
 <rect x="246.10" y="46.00" width="208.09" height="310.00" fill="none" stroke="#0d1117" stroke-width="2"/>
-<text x="252.10" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">graphics (8/40)</text>
+<text x="252.10" y="63.00" font-family="sans-serif" font-size="12" fill="#e6edf3" stroke="#0d1117" stroke-width="3" paint-order="stroke">graphics (36/40)</text>
 </g>
 <g><title>gameplay: 38/38 lifted (100.0%), 38/38 RAW</title>
 <rect x="455.19" y="47.00" width="39.14" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00403270 — teleport (verified)</title></rect>
@@ -237,15 +237,15 @@
 <text x="960.00" y="401.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">38/38 (100%)</text>
 <text x="500.00" y="425.00" font-family="sans-serif" font-size="12" fill="#e6edf3" text-anchor="start">graphics</text>
 <rect x="596.00" y="414.00" width="240.00" height="14" fill="#6e7681"/>
-<rect x="596.00" y="414.00" width="48.00" height="14" fill="#2ea043"/>
-<rect x="644.00" y="414.00" width="192.00" height="14" fill="#d29922"/>
-<text x="960.00" y="425.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">8/40 (20%)</text>
+<rect x="596.00" y="414.00" width="216.00" height="14" fill="#2ea043"/>
+<rect x="812.00" y="414.00" width="24.00" height="14" fill="#d29922"/>
+<text x="960.00" y="425.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">36/40 (90%)</text>
 <text x="500.00" y="449.00" font-family="sans-serif" font-size="12" fill="#e6edf3" text-anchor="start">net</text>
 <rect x="596.00" y="438.00" width="240.00" height="14" fill="#6e7681"/>
 <rect x="596.00" y="438.00" width="240.00" height="14" fill="#2ea043"/>
 <text x="960.00" y="449.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">8/8 (100%)</text>
 <rect x="12.00" y="500.00" width="12.00" height="12.00" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"/>
-<text x="30.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Verified (112)</text>
+<text x="30.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Verified (140)</text>
 <rect x="139.00" y="500.00" width="12.00" height="12.00" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
 <text x="157.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Lifted (18)</text>
 <rect x="246.50" y="500.00" width="12.00" height="12.00" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
