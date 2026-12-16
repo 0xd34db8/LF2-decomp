@@ -235,7 +235,40 @@ void test_2on2_tournament_mode() {
     assert(mgr.get_contestant(0).progress == 7);
     assert(mgr.get_contestant(1).progress == 7);
 
-    std::cout << "    [PASS] 2on2 mode simulated 3 team matches. Both team members advanced and crowned champions." << std::endl;
+    // Explicitly verify init_2on2(8) and init_2on2(16) (0x00434AB0)
+    tournament_manager_t mgr8;
+    mgr8.init_2on2(8);
+    assert(mgr8.get_contestant_count() == 8);
+    assert(mgr8.get_current_round() == tournament_round_t::ROUND_SEMIFINAL);
+
+    tournament_manager_t mgr16;
+    mgr16.init_2on2(16);
+    assert(mgr16.get_contestant_count() == 16);
+    assert(mgr16.get_current_round() == tournament_round_t::ROUND_PRELIMINAR);
+
+    struct tm t2 = {};
+    t2.tm_year = 126; t2.tm_mon = 9; t2.tm_mday = 31;
+    t2.tm_hour = 12; t2.tm_min = 0; t2.tm_sec = 0;
+    assert(mgr16.generate_replay_filename(tournament_round_t::ROUND_PRELIMINAR, &t2) == "20261031_120000_2on2_Prelminar.lfr");
+    assert(mgr16.generate_replay_filename(tournament_round_t::ROUND_SEMIFINAL, &t2) == "20261031_120000_2on2_SemiFinal.lfr");
+    assert(mgr16.generate_replay_filename(tournament_round_t::ROUND_FINAL, &t2) == "20261031_120000_2on2_Final.lfr");
+
+    int m16_count = 0;
+    while (mgr16.find_next_match(match)) {
+        m16_count++;
+        assert(match.team1_slots.size() == 2 && match.team2_slots.size() == 2);
+        if (m16_count == 1) {
+            mgr16.complete_human_match(match, 1, { 415, 380 });
+            assert(mgr16.get_contestant(match.team1_slots[0]).hp == 415);
+            assert(mgr16.get_contestant(match.team1_slots[1]).hp == 380);
+        } else {
+            mgr16.simulate_cpu_match(match);
+        }
+    }
+    assert(m16_count == 7); // 4 Prelim + 2 Semi + 1 Final = 7 team matches
+    assert(mgr16.is_tournament_finished());
+
+    std::cout << "    [PASS] 2on2 mode simulated 8-team and 4-team brackets (0x00434AB0) 100%." << std::endl;
 }
 
 void test_human_match_and_replay_filename() {

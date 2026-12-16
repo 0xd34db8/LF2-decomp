@@ -95,6 +95,7 @@ LIB_SRCS = \
 	src/app/battle.cpp \
 	src/app/survival.cpp \
 	src/app/options.cpp \
+	src/app/hud_overlays.cpp \
 	src/app/app.cpp
 
 LIB_OBJS = $(LIB_SRCS:.cpp=.o)

@@ -1,6 +1,11 @@
 #include "app/battle.h"
+#include "app/hud_overlays.h"
+#include "core/file.h"
+#include "core/random.h"
+#include "gameplay/entity.h"
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <string>
 
@@ -272,7 +277,85 @@ static void test_hud_and_replay_formatting() {
     std::cout << "    [PASSED] In-game HUD strings and authentic .lfr filename match.\n";
 }
 
-int main() {
+static void test_battle_mode_hud_and_reserve_spawner() {
+    std::cout << "[+] Running Test 7: Battle Mode HUD & Reserve Troop Spawner (0x0043A860)...\n";
+
+    assert(format_battle_formation(0, 0, 100) == "Zero");
+    assert(format_battle_formation(1, 0, 100) == "Balanced(S)");
+    assert(format_battle_formation(3, 1, 150) == "Ranged attack(M)    Defense: 1.5");
+    assert(format_battle_formation(5, 2, 100) == "Giant(L)");
+    assert(format_battle_formation(-1, 0, 200) == "Defense: 2.0");
+
+    lf2_random_reset();
+    global_t* world = new global_t();
+    std::memset(world, 0, sizeof(*world));
+    object_t* objs = new object_t[MAX_OBJECTS]();
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_init(&objs[i]);
+        world->objects[i] = &objs[i];
+    }
+
+    file_t* bandit_tpl = new file_t();
+    std::memset(bandit_tpl, 0, sizeof(*bandit_tpl));
+    bandit_tpl->id = 0x1e; // Bandit -> 50 HP
+    bandit_tpl->type = TYPE_CHARACTER;
+
+    file_t* knight_tpl = new file_t();
+    std::memset(knight_tpl, 0, sizeof(*knight_tpl));
+    knight_tpl->id = 0x25; // Knight -> 200 HP, Team 1 pic_no_gain = 0x72
+    knight_tpl->type = TYPE_CHARACTER;
+
+    file_t* tpl_table[2] = { bandit_tpl, knight_tpl };
+
+    battle_hud_context_t ctx{};
+    ctx.slot_count = 3; // 1 unit slot + 2 trailing slots -> trooploop = 1
+    ctx.unit_ids[0] = 0x1e;
+    ctx.unit_ids[1] = 0x25;
+    ctx.file_templates = tpl_table;
+    ctx.file_count = 2;
+    ctx.bg_width = 1600;
+    ctx.bg_zmin = 320;
+    ctx.bg_zmax = 480;
+    // Team 1 (team_base=0): reserve 2 bandits, cap 1; plus reserve 1 knight, cap 1
+    ctx.reserve_counts[0] = 2; ctx.active_caps[0] = 1;
+    ctx.reserve_counts[1] = 1; ctx.active_caps[1] = 1;
+    // Team 2 (team_base=3): reserve 2 bandits, cap 1
+    ctx.reserve_counts[3] = 2; ctx.active_caps[3] = 1;
+    ctx.team1_kills_or_deaths = 4;
+    ctx.team2_kills_or_deaths = 7;
+    ctx.team1_formation = 1; ctx.team1_ratio_mode = 1; ctx.team1_defense = 100;
+    ctx.team2_formation = 2; ctx.team2_ratio_mode = 2; ctx.team2_defense = 120;
+
+    battle_hud_result_t res = render_battle_mode_hud(nullptr, world, ctx);
+    // Spawns 3 units: slot 20 (T1 Bandit), slot 21 (T1 Knight), slot 22 (T2 Bandit)
+    assert(res.spawned_count == 3);
+    assert(world->is_object_exists[20] == 1 && objs[20].team == 1 && objs[20].hp == 50 && objs[20].x == -100 && objs[20].pic_no_gain == 0x8c);
+    assert(world->is_object_exists[21] == 1 && objs[21].team == 1 && objs[21].hp == 200 && objs[21].pic_no_gain == 0x72);
+    assert(world->is_object_exists[22] == 1 && objs[22].team == 2 && objs[22].hp == 50 && objs[22].x == 1700 && objs[22].facing == 1);
+    assert(ctx.reserve_counts[0] == 1 && ctx.reserve_counts[1] == 0 && ctx.reserve_counts[3] == 1);
+    assert(ctx.battle_over == 0);
+    assert(res.team1_line == "Man:   0     HP:    0     Reserve:   1     Die:   4");
+    assert(res.team2_line == "Man:   0     HP:    0     Reserve:   1     Die:   7");
+    assert(res.team1_formation_line == "Balanced(M)");
+    assert(res.team2_formation_line == "Inferior(L)    Defense: 1.2");
+
+    // Second tick: newly spawned men counted in Man/HP; Team 1 Bandit already at cap 1, Team 1 Knight reserve=0, Team 2 reserve=1 at cap 1 -> no new spawns
+    battle_hud_result_t res2 = render_battle_mode_hud(nullptr, world, ctx);
+    assert(res2.spawned_count == 0);
+    assert(res2.team1_men == 2 && res2.team1_hp == 250);
+    assert(res2.team2_men == 1 && res2.team2_hp == 50);
+
+    delete knight_tpl;
+    delete bandit_tpl;
+    delete[] objs;
+    delete world;
+
+    std::cout << "    [PASSED] Battle HUD tally, reserve spawner & formation formatter verified 100%.\n";
+}
+
+int main(int argc, char* argv[]) {
+    (void)argc;
+    (void)argv;
     std::cout << "=== Little Fighter 2 Battle Mode & Skirmish Simulator Test Suite ===\n";
 
     test_squad_quota_math();
@@ -281,8 +364,9 @@ int main() {
     test_reinforcement_replenishment();
     test_skirmish_annihilation_victory();
     test_hud_and_replay_formatting();
+    test_battle_mode_hud_and_reserve_spawner();
 
-    std::cout << "\n[SUCCESS] All 6 Battle Mode test suites passed with 100% precision!\n";
+    std::cout << "\n[SUCCESS] All 7 Battle Mode test suites passed with 100% precision!\n";
     return 0;
 }
 

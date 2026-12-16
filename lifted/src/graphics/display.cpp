@@ -141,8 +141,8 @@ SDL_Window* display_context_t::create_window_fullscreen(bool hidden) {
     return m_window;
 }
 
-// VERIFIED: LF2 0x0043bec0
-bool display_context_t::init_display(bool fullscreen, bool hidden) {
+// VERIFIED: LF2 0x0043bdd0
+bool display_context_t::create_window_and_device(bool fullscreen, int* out_present_mode, bool hidden) {
     if (!startup(m_width, m_height, fullscreen)) {
         return false;
     }
@@ -154,15 +154,32 @@ bool display_context_t::init_display(bool fullscreen, bool hidden) {
         return false;
     }
 
-    const bool ok = fullscreen ? configure_fullscreen_renderer()
-                               : init_windowed_viewport(!hidden);
-    if (!ok) {
+    if (!fullscreen) {
+        if (!init_windowed_viewport(!hidden)) {
+            destroy_window();
+            return false;
+        }
+        if (out_present_mode) {
+            *out_present_mode = 3; // Windowed blit presentation
+        }
+        m_surface_lost = false;
+        return true;
+    }
+
+    if (!configure_fullscreen_renderer()) {
         destroy_window();
         return false;
     }
-
+    if (out_present_mode) {
+        *out_present_mode = 2; // Fullscreen flip presentation
+    }
     m_surface_lost = false;
     return true;
+}
+
+// VERIFIED: LF2 0x0043bec0
+bool display_context_t::init_display(bool fullscreen, bool hidden) {
+    return create_window_and_device(fullscreen, nullptr, hidden);
 }
 
 // VERIFIED: LF2 0x0043e860

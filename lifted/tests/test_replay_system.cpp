@@ -3,6 +3,7 @@
 #include <cstring>
 #include <cstdio>
 #include "core/replay.h"
+#include "core/file.h"
 
 using namespace lf2;
 
@@ -327,6 +328,113 @@ void test_replay_buffer_slot_free() {
     std::cout << "    Replay heap buffer slot release & nulling verified 100%!" << std::endl;
 }
 
+void test_replay_pack_initial_state() {
+    std::cout << "[+] Testing Initial Replay State Packer (0x0043D2C0)..." << std::endl;
+
+    file_t dummy_file{};
+    dummy_file.id = 11; // Davis
+
+    object_t p0{};
+    object_init(&p0);
+    p0.file = &dummy_file;
+    p0.team = 1;
+    p0.blink_time = 20;
+    p0.x = 250;
+    p0.y = -10;
+    p0.z = 380;
+    p0.mp = 450;
+    p0.owner = 0;
+    p0.max_hp = 500;
+    p0.transformed_to_id = -1;
+    p0.player_index = 1;
+    p0.armor_multiplier = 100;
+
+    uint8_t exists[18] = {};
+    object_t* objs[18] = {};
+    exists[0] = 1;
+    objs[0] = &p0;
+
+    uint8_t fake_prng[3001] = {};
+    fake_prng[0] = 0xAA;
+    fake_prng[3000] = 0x55;
+
+    replay_initial_state_t st{};
+    st.game_mode = 4;
+    st.difficulty = -1;
+    st.stage_number = 12;
+    st.unlock_chars = 1;
+    st.unlock_fkeys = 1;
+    st.bg_id = 3;
+    st.data_crc = 0x123456;
+    st.version_code = 0x1E;
+    st.player_names[0] = "DavisP1";
+    st.player_names[7] = "Julian8";
+    st.author_name = "Marti";
+    st.info_text = "Replay parity test";
+    st.password_header = "LF2PWD";
+    st.bgm_path = "bgm\\stage1.wma";
+    st.is_object_exists = exists;
+    st.objects = objs;
+    st.troop_active[0] = 3;
+    st.troop_max[0] = 6;
+    st.troop_reserve[0] = 9;
+    st.troop_cap[0] = 12;
+    st.prng_index = 77;
+    st.prng_table_3001 = fake_prng;
+    st.stage_random_fighters[0] = 30;
+    st.stage_random_extra = 2;
+    st.stage_seed = 999;
+
+    std::vector<uint8_t> block;
+    assert(replay_pack_initial_state(block, st));
+    assert(block.size() == AUTHENTIC_LFR_BLOCK_SIZE);
+
+    auto read_i32 = [&](size_t off) -> int32_t {
+        int32_t v = 0;
+        std::memcpy(&v, block.data() + off, sizeof(int32_t));
+        return v;
+    };
+
+    assert(read_i32(0) == -1);
+    assert(read_i32(4) == 12);
+    assert(read_i32(8) == 1);
+    assert(read_i32(12) == 1);
+    assert(read_i32(0x52 * 4) == 4);
+    assert(read_i32(0x69 * 4) == 3);
+    assert(std::strcmp(reinterpret_cast<const char*>(block.data() + 0x14c), "DavisP1") == 0);
+    assert(std::strcmp(reinterpret_cast<const char*>(block.data() + 0x14c + 7 * 11), "Julian8") == 0);
+    assert(std::strcmp(reinterpret_cast<const char*>(block.data() + 0x630bc0), "Marti") == 0);
+    assert(std::strcmp(reinterpret_cast<const char*>(block.data() + 0x630c24), "Replay parity test") == 0);
+    assert(std::strcmp(reinterpret_cast<const char*>(block.data() + 0x630db4), "LF2PWD") == 0);
+
+    // Slot 0 entity fields around base_off = 0x238
+    assert(read_i32(0x238) == 1);
+    assert(read_i32(0x238 - 0x90) == 1);
+    assert(read_i32(0x238 - 0x48) == 11);
+    assert(read_i32(0x238 + 0x48) == 20);
+    assert(read_i32(0x238 + 0x90) == 250);
+    assert(read_i32(0x238 + 0xd8) == -10);
+    assert(read_i32(0x238 + 0x120) == 380);
+    assert(read_i32(0x238 + 0x168) == 450);
+    assert(read_i32(0x238 + 0x1b0) == 0);
+    assert(read_i32(0x238 + 0x1f8) == 500);
+    assert(read_i32(0x238 + 0x240) == -1);
+    assert(read_i32(0x238 + 0x288) == 1);
+    assert(read_i32(0x238 + 0x2d0) == 100);
+
+    assert(std::strcmp(reinterpret_cast<const char*>(block.data() + 0x550), "bgm\\stage1.wma") == 0);
+    assert(read_i32(0x1d1 * 4) == 0x123456);
+    assert(read_i32(0x1d2 * 4) == 0x1E);
+    assert(read_i32(0x1d3 * 4) == 3 && read_i32(0x1e9 * 4) == 6 && read_i32(0x1ff * 4) == 9 && read_i32(0x215 * 4) == 12);
+    assert(read_i32(0x231 * 4) == 77);
+    assert(block[0x8c8] == 0xAA && block[0x8c8 + 3000] == 0x55);
+    assert(read_i32(0x522 * 4) == 30 && read_i32(0x52c * 4) == 2 && read_i32(0x52d * 4) == 999);
+
+    replay_free_buffer_slot(block);
+    assert(block.empty());
+    std::cout << "    Full 6.49 MB replay state pack verified 100%!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -339,6 +447,7 @@ int main(int argc, char* argv[]) {
     test_dual_format_playback();
     test_authentic_10byte_replay_and_backup();
     test_replay_buffer_slot_free();
+    test_replay_pack_initial_state();
 
     std::cout << "[SUCCESS] All Replay & Save System tests passed with 100% precision!" << std::endl;
     return 0;

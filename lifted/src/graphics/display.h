@@ -41,7 +41,8 @@ public:
     SDL_Window* create_window_windowed(bool hidden = false);
     SDL_Window* create_window_fullscreen(bool hidden = false);
 
-    // 0x0043bec0: Full display initialization entry point
+    // 0x0043bdd0 / 0x0043bec0: Window & renderer initialization entry points
+    bool create_window_and_device(bool fullscreen, int* out_present_mode = nullptr, bool hidden = false);
     bool init_display(bool fullscreen, bool hidden = false);
 
     // 0x0043e860 / 0x0043e890: Lost-surface check & recovery

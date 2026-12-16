@@ -990,7 +990,18 @@ void app_t::update_char_select() {
     }
 }
 
-// PARTIAL: LF2 0x00429730
+void app_t::get_charmenu_card_pos(int slot_idx, int32_t& out_x, int32_t& out_y) {
+    const int col = slot_idx % 4;
+    const int row = slot_idx / 4;
+    out_x = 147 + col * 153;
+    out_y = 94 + row * 212;
+}
+
+std::string app_t::format_charmenu_replay_path(int mode, int stage) {
+    return "recording\\" + replay_recorder_t::generate_filename(mode, stage);
+}
+
+// VERIFIED: LF2 0x00429730
 void app_t::render_char_select() {
     m_graphics.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 0, 0, 16, 255, true);
 

@@ -255,6 +255,10 @@ public:
     bool is_mouse_lbutton() const { return m_mouse_lbutton != 0; }
     bool is_mouse_rbutton() const { return m_mouse_rbutton != 0; }
 
+    // Character-select card grid geometry & replay path helpers (0x00429730)
+    static void get_charmenu_card_pos(int slot_idx, int32_t& out_x, int32_t& out_y);
+    static std::string format_charmenu_replay_path(int mode, int stage);
+
     // Frame statistics
     uint32_t get_frame_counter() const { return m_frame_counter; }
     uint64_t get_total_ticks() const { return m_total_ticks; }
