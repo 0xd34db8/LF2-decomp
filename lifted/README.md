@@ -17,7 +17,7 @@ lifted/
 │   ├── data/           # .dat lexer & sound slot cache, data.txt orchestrator, cipher CLI & control.txt parser
 │   ├── gameplay/       # Combat dispatcher, hitbox intersection, entity physics, AI & weapons
 │   ├── graphics/       # Software renderer, parallax background & embedded UI bitmaps
-│   └── net/            # Lockstep network synchronization & 22-byte packets
+│   └── net/            # WinSock/adapter IPv4 filter, 77-byte handshake, lobby input & 22-byte lockstep
 ├── tests/              # 16 unit test suites (+ 30-frame engine verification)
 ├── tools/              # Embedded UI asset generation pipeline
 ├── third_party/        # Self-contained MinGW-w64 SDL2 development headers & libraries
