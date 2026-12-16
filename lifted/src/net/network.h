@@ -1,15 +1,27 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <array>
+#include <vector>
 #include "gameplay/entity.h"
 
 namespace lf2 {
 
-// LF2 standard default network port (0x00402D36 / 0x004284ED: push 0x3039 / 12345)
+// LF2 standard network ports (0x00402B60 local bind port 5000, remote port 0x3039 / 12345)
+constexpr uint16_t LF2_LOCAL_PORT = 5000;
 constexpr uint16_t LF2_DEFAULT_PORT = 12345;
+
+// WinSock WSAAsyncSelect event bitmasks (0x00402EC0)
+constexpr uint16_t LF2_FD_READ    = 0x01;
+constexpr uint16_t LF2_FD_ACCEPT  = 0x08;
+constexpr uint16_t LF2_FD_CONNECT = 0x10;
+constexpr uint16_t LF2_FD_CLOSE   = 0x20;
+
+// Graceful disconnect banner sent on exit (0x00402D70)
+constexpr std::string_view LF2_EXIT_MSG = "Client want to EXIT.";
 
 // Handshake constants
 constexpr std::string_view LF2_HANDSHAKE_MSG = "u can connect";
@@ -116,12 +128,47 @@ enum class NetMode {
     CLIENT
 };
 
+// 1:1 Binary Layout of the IP/Lobby text input widget (0x004031B0 / 0x004031D0)
+#pragma pack(push, 4)
+struct net_lobby_input_t {
+    int32_t active;     // +0x000: 1 while accepting typing, cleared to 0 on Enter / ctor
+    char    text[300];  // +0x004: NUL-terminated ASCII buffer (uninitialized by ctor)
+    int32_t cursor;     // +0x130: current write/cursor index
+    int32_t key_count;  // +0x134: accepted keystroke counter
+};
+#pragma pack(pop)
+
+static_assert(sizeof(net_lobby_input_t) == 0x138, "net_lobby_input_t must be 312 bytes (0x138)");
+static_assert(offsetof(net_lobby_input_t, text) == 0x004, "net_lobby_input_t::text must be at +0x004");
+static_assert(offsetof(net_lobby_input_t, cursor) == 0x130, "net_lobby_input_t::cursor must be at +0x130");
+static_assert(offsetof(net_lobby_input_t, key_count) == 0x134, "net_lobby_input_t::key_count must be at +0x134");
+
+// 1:1 Lobby text input constructor and WM_KEYDOWN handler (0x004031B0, 0x004031D0)
+void net_lobby_input_ctor(net_lobby_input_t* state);
+void net_lobby_key_msg(net_lobby_input_t* state, uint32_t vk_code);
+
+// Extracted state block representing globals mutated during handshake and teardown
+struct net_session_state_t {
+    int32_t net_role = 0;                               // DAT_0044f1af: 0=none, 1=client, 2=host
+    uint8_t connected_flag = 0;                         // DAT_0044f1ae: set to 1 once handshake completes
+    int32_t slot_map[8] = {1, 2, 3, 4, 0, 0, 0, 0};     // DAT_00450b4c[0..7] (-1 = claimed by remote)
+    char    local_player_names[4][12] = {};             // Local slots packed into 4x11 bytes with '_' padding
+    char    remote_player_names[4][12] = {};            // Remote slots unpacked from 4x11 bytes ('_' -> '\0')
+    char    local_player_tag[8] = {};                   // DAT_0044f208: up to 4 chars appended on exit
+};
+
 class network_manager_t {
 public:
     network_manager_t();
     ~network_manager_t();
 
-    // Initialize socket subsystem (WinSock / BSD)
+    // IPv4 adapter filtering & local IP selection (0x00402A60, 0x00402AD0)
+    static bool is_public_ipv4(const char* ip_str);
+    static int select_local_ipv4(const std::vector<std::string>& candidates, std::string& out_selected_ip);
+    static std::string detect_local_ip();
+    static const std::string& get_local_ip();
+
+    // Initialize / shutdown socket subsystem (WinSock / BSD, 0x00402B60)
     static bool initialize_subsystem();
     static void shutdown_subsystem();
 
@@ -131,13 +178,27 @@ public:
     bool connect_to_host(const std::string& host_ip, uint16_t port = LF2_DEFAULT_PORT);
     void disconnect();
 
-    // Handshake communication
+    // Exit banner packet & graceful close (0x00402D70)
+    static std::string build_exit_packet(const char* player_tag);
+    bool close_and_exit(const net_session_state_t* session = nullptr);
+
+    // Handshake communication & 77-byte slot/name codec
     bool send_handshake_14();
     bool receive_handshake_14();
     bool send_slots_77(const net_handshake_77_t& packet);
     bool receive_slots_77(net_handshake_77_t& out_packet);
     bool send_prng_seed_3001(const uint8_t* table_3000);
     bool receive_prng_seed_3001(uint8_t* out_table_3000);
+    int receive_raw(char* buf, int max_len);
+
+    static net_handshake_77_t build_host_handshake_77(const net_session_state_t& session);
+    static void apply_client_handshake_77(net_session_state_t& session, const net_handshake_77_t& recv_pkt);
+
+    // Async WinSock socket event dispatcher (0x00402EC0: FD_READ/ACCEPT/CONNECT/CLOSE)
+    bool handle_socket_event(uint16_t event_mask,
+                             net_session_state_t& session,
+                             bool* out_remote_closed = nullptr,
+                             net_handshake_77_t* out_host_pkt = nullptr);
 
     // 22-byte lockstep transmission & reception (non-blocking)
     bool send_packet(const net_packet_t& packet);

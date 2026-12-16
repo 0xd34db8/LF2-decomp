@@ -1,4 +1,6 @@
 #include "network.h"
+#include "core/random.h"
+#include <cstdio>
 #include <cstring>
 #include <iostream>
 
@@ -23,21 +25,144 @@ typedef int socklen_t;
 
 namespace lf2 {
 
+static std::string g_detected_local_ip;
+
+// VERIFIED: LF2 0x004031b0
+void net_lobby_input_ctor(net_lobby_input_t* state) {
+    if (!state) return;
+    // Preserve existing state->text contents per 0x004031B0; reset control fields only.
+    state->active = 0;
+    state->cursor = 0;
+    state->key_count = 0;
+}
+
+// VERIFIED: LF2 0x004031d0
+void net_lobby_key_msg(net_lobby_input_t* state, uint32_t vk_code) {
+    if (!state) return;
+
+    char ch = 0;
+    bool accepted = false;
+    if (vk_code == 0x20) {
+        ch = ' ';
+        accepted = true;
+    } else if (vk_code == 0xBE) {
+        ch = '.';
+        accepted = true;
+    } else if ((vk_code - 0x42U) <= 0x17U) {
+        // Exact 0x004031D0 character range ('B'..'Y'), intentionally excluding 'A' (0x41) and 'Z' (0x5A).
+        ch = static_cast<char>(vk_code);
+        accepted = true;
+    } else if ((vk_code - 0x30U) <= 9U) {
+        ch = static_cast<char>(vk_code);
+        accepted = true;
+    }
+
+    if (accepted) {
+        if (state->cursor >= 0 && state->cursor < static_cast<int32_t>(sizeof(state->text) - 1)) {
+            state->text[state->cursor] = ch;
+            state->key_count += 1;
+            state->cursor += 1;
+            state->text[state->cursor] = '\0';
+        }
+        return;
+    }
+
+    if (vk_code == 0x08) {
+        if (state->cursor > 0) {
+            state->cursor -= 1;
+            state->text[state->cursor] = '\0';
+        }
+    } else if (vk_code == 0x0D) {
+        state->active = 0;
+    }
+}
+
 network_manager_t::network_manager_t() = default;
 
 network_manager_t::~network_manager_t() {
     disconnect();
 }
 
-// LIFTED: LF2 0x00402b60
+// VERIFIED: LF2 0x00402a60
+bool network_manager_t::is_public_ipv4(const char* ip_str) {
+    if (!ip_str) {
+        return true;
+    }
+    if (ip_str[0] == '1') {
+        if (std::strncmp(ip_str, "10.", 3) == 0) {
+            return false;
+        }
+        if (std::strncmp(ip_str, "192.168", 7) == 0) {
+            return false;
+        }
+        if (std::strncmp(ip_str, "169.254", 7) == 0) {
+            return false;
+        }
+        if (std::strncmp(ip_str, "127", 3) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// VERIFIED: LF2 0x00402ad0
+int network_manager_t::select_local_ipv4(const std::vector<std::string>& candidates, std::string& out_selected_ip) {
+    if (candidates.empty()) {
+        out_selected_ip.clear();
+        return 0;
+    }
+
+    int best_idx = 0;
+    out_selected_ip = candidates[0];
+
+    const int limit = (candidates.size() < 5) ? static_cast<int>(candidates.size()) : 5;
+    for (int i = 0; i < limit; ++i) {
+        if (is_public_ipv4(candidates[i].c_str())) {
+            best_idx = i;
+            out_selected_ip = candidates[i];
+            break;
+        }
+    }
+    return best_idx;
+}
+
+std::string network_manager_t::detect_local_ip() {
+    char hostname[256] = {};
+    if (gethostname(hostname, sizeof(hostname)) != 0) {
+        return g_detected_local_ip;
+    }
+
+    struct hostent* he = gethostbyname(hostname);
+    if (!he || !he->h_addr_list) {
+        return g_detected_local_ip;
+    }
+
+    std::vector<std::string> candidates;
+    for (int i = 0; i < 5 && he->h_addr_list[i] != nullptr; ++i) {
+        char ip_buf[INET_ADDRSTRLEN] = {};
+        if (inet_ntop(AF_INET, he->h_addr_list[i], ip_buf, sizeof(ip_buf)) != nullptr) {
+            candidates.emplace_back(ip_buf);
+        }
+    }
+    select_local_ipv4(candidates, g_detected_local_ip);
+    return g_detected_local_ip;
+}
+
+const std::string& network_manager_t::get_local_ip() {
+    return g_detected_local_ip;
+}
+
+// VERIFIED: LF2 0x00402b60
 bool network_manager_t::initialize_subsystem() {
 #if defined(_WIN32)
     WSADATA wsa_data;
     int err = WSAStartup(MAKEWORD(2, 2), &wsa_data);
-    return (err == 0);
-#else
-    return true;
+    if (err != 0) {
+        return false;
+    }
 #endif
+    detect_local_ip();
+    return true;
 }
 
 void network_manager_t::shutdown_subsystem() {
@@ -149,6 +274,157 @@ void network_manager_t::disconnect() {
     m_mode = NetMode::OFFLINE;
 }
 
+std::string network_manager_t::build_exit_packet(const char* player_tag) {
+    std::string pkt(LF2_EXIT_MSG);
+    if (player_tag && player_tag[0] != '\0') {
+        size_t tag_len = 0;
+        while (tag_len < 4 && player_tag[tag_len] != '\0') {
+            ++tag_len;
+        }
+        pkt.append(player_tag, tag_len);
+    }
+    return pkt;
+}
+
+// VERIFIED: LF2 0x00402d70
+bool network_manager_t::close_and_exit(const net_session_state_t* session) {
+    const bool had_active_socket = (m_socket != -1 && m_connected);
+    if (had_active_socket) {
+        const std::string exit_pkt = build_exit_packet(session ? session->local_player_tag : nullptr);
+        send(static_cast<SOCKET>(m_socket),
+             exit_pkt.data(),
+             static_cast<int>(exit_pkt.size()),
+             0);
+    }
+    disconnect();
+    shutdown_subsystem();
+    return had_active_socket;
+}
+
+net_handshake_77_t network_manager_t::build_host_handshake_77(const net_session_state_t& session) {
+    net_handshake_77_t pkt{};
+    std::memcpy(pkt.slot_mask, "11110000", 8);
+    std::memset(pkt.padding_zeros, '0', sizeof(pkt.padding_zeros));
+
+    for (int p = 0; p < 4; ++p) {
+        char* dst = pkt.player_names + (p * 11);
+        const char* src = session.local_player_names[p];
+        int c = 0;
+        while (c < 11 && src[c] != '\0') {
+            dst[c] = src[c];
+            ++c;
+        }
+        while (c < 11) {
+            dst[c] = '_';
+            ++c;
+        }
+    }
+    pkt.null_terminator = '\0';
+    return pkt;
+}
+
+void network_manager_t::apply_client_handshake_77(net_session_state_t& session,
+                                                  const net_handshake_77_t& recv_pkt) {
+    for (int i = 0; i < 4; ++i) {
+        session.slot_map[i] = i + 1;
+    }
+    for (int i = 0; i < 8; ++i) {
+        if (recv_pkt.slot_mask[i] == '1') {
+            session.slot_map[i] = -1;
+        }
+    }
+    for (int p = 0; p < 4; ++p) {
+        const char* src = recv_pkt.player_names + (p * 11);
+        for (int c = 0; c < 11; ++c) {
+            session.remote_player_names[p][c] = (src[c] == '_') ? '\0' : src[c];
+        }
+        session.remote_player_names[p][11] = '\0';
+    }
+    session.connected_flag = 1;
+}
+
+// VERIFIED: LF2 0x00402ec0
+bool network_manager_t::handle_socket_event(uint16_t event_mask,
+                                            net_session_state_t& session,
+                                            bool* out_remote_closed,
+                                            net_handshake_77_t* out_host_pkt) {
+    if (out_remote_closed) {
+        *out_remote_closed = false;
+    }
+
+    switch (event_mask) {
+        case LF2_FD_READ:
+            return true;
+
+        case LF2_FD_CONNECT:
+            return true;
+
+        case LF2_FD_CLOSE:
+            if (out_remote_closed) {
+                *out_remote_closed = true;
+            }
+            disconnect();
+            return true;
+
+        case LF2_FD_ACCEPT: {
+            session.net_role = 2;
+            if (!accept_connection()) {
+                return false;
+            }
+
+            if (m_listen_socket != -1) {
+                CLOSE_SOCKET(static_cast<SOCKET>(m_listen_socket));
+                m_listen_socket = -1;
+            }
+
+            if (!send_handshake_14()) {
+                return false;
+            }
+
+            net_handshake_77_t client_pkt{};
+            int total = 0;
+            char* buf = reinterpret_cast<char*>(&client_pkt);
+            while (total < static_cast<int>(LF2_HANDSHAKE_77_LEN)) {
+                fd_set read_fds;
+                FD_ZERO(&read_fds);
+                FD_SET(static_cast<SOCKET>(m_socket), &read_fds);
+                timeval tv{ 2, 0 };
+                int sel = select(static_cast<int>(m_socket) + 1, &read_fds, nullptr, nullptr, &tv);
+                if (sel <= 0) {
+                    return false;
+                }
+                int r = recv(static_cast<SOCKET>(m_socket),
+                             buf + total,
+                             static_cast<int>(LF2_HANDSHAKE_77_LEN) - total,
+                             0);
+                if (r <= 0) {
+                    return false;
+                }
+                total += r;
+            }
+
+            const net_handshake_77_t host_pkt = build_host_handshake_77(session);
+            if (out_host_pkt) {
+                *out_host_pkt = host_pkt;
+            }
+            if (!send_slots_77(host_pkt)) {
+                return false;
+            }
+
+            const uint8_t* prng_table = lf2_random_active_table();
+            if (!send_prng_seed_3001(prng_table)) {
+                return false;
+            }
+
+            apply_client_handshake_77(session, client_pkt);
+            return true;
+        }
+
+        default:
+            return false;
+    }
+}
+
 bool network_manager_t::accept_connection() {
     if (m_listen_socket == -1) return false;
 
@@ -223,6 +499,13 @@ bool network_manager_t::receive_prng_seed_3001(uint8_t* out_table_3000) {
     if (recvd != static_cast<int>(LF2_PRNG_SEED_LEN)) return false;
     std::memcpy(out_table_3000, pkt.seed_table, 3000);
     return true;
+}
+
+int network_manager_t::receive_raw(char* buf, int max_len) {
+    if (m_socket == -1 || !m_connected || !buf || max_len <= 0) {
+        return -1;
+    }
+    return recv(static_cast<SOCKET>(m_socket), buf, max_len, 0);
 }
 
 bool network_manager_t::send_packet(const net_packet_t& packet) {
