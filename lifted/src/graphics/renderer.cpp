@@ -97,15 +97,11 @@ std::string renderer_t::normalize_path(const std::string& path) const {
     return norm;
 }
 
-SDL_Texture* renderer_t::load_texture(const std::string& path, bool color_key) {
-    if (!m_renderer || path.empty()) return nullptr;
+// VERIFIED: LF2 0x0043ed10
+SDL_Surface* renderer_t::load_bitmap_surface(const std::string& path, int32_t* out_w, int32_t* out_h) const {
+    if (path.empty()) return nullptr;
 
     std::string norm = normalize_path(path);
-    auto it = m_textures.find(norm);
-    if (it != m_textures.end()) {
-        return it->second;
-    }
-
     SDL_Surface* surface = nullptr;
 
     // 1. Check embedded UI resources (Authentic PE resource parity: baked into exe)
@@ -126,8 +122,40 @@ SDL_Texture* renderer_t::load_texture(const std::string& path, bool color_key) {
         surface = SDL_LoadBMP(norm.c_str());
     }
 
+    if (surface) {
+        if (out_w) *out_w = surface->w;
+        if (out_h) *out_h = surface->h;
+    }
+    return surface;
+}
+
+// VERIFIED: LF2 0x004013d0
+bool renderer_t::copy_bitmap_surface(SDL_Surface* dst, SDL_Surface* src,
+                                       int32_t x, int32_t y, int32_t dx, int32_t dy) {
+    if (!dst || !src) return false;
+    if (dx == 0) dx = src->w;
+    if (dy == 0) dy = src->h;
+
+    SDL_Rect src_rect = { x, y, dx, dy };
+    SDL_Rect dst_rect = { 0, 0, dst->w, dst->h };
+    if (dx == dst->w && dy == dst->h) {
+        return (SDL_BlitSurface(src, &src_rect, dst, &dst_rect) == 0);
+    }
+    return (SDL_BlitScaled(src, &src_rect, dst, &dst_rect) == 0);
+}
+
+// VERIFIED: LF2 0x0043ee50
+SDL_Texture* renderer_t::load_texture(const std::string& path, bool color_key) {
+    if (!m_renderer || path.empty()) return nullptr;
+
+    std::string norm = normalize_path(path);
+    auto it = m_textures.find(norm);
+    if (it != m_textures.end()) {
+        return it->second;
+    }
+
+    SDL_Surface* surface = load_bitmap_surface(path);
     if (!surface) {
-        // Return nullptr if asset not found
         return nullptr;
     }
 
@@ -153,6 +181,80 @@ SDL_Texture* renderer_t::get_texture(const std::string& path) const {
         return it->second;
     }
     return nullptr;
+}
+
+// VERIFIED: LF2 0x0043ef50
+bool renderer_t::release_texture(const std::string& path) {
+    if (path.empty()) return false;
+    std::string norm = normalize_path(path);
+    auto it = m_textures.find(norm);
+    if (it == m_textures.end()) {
+        return false;
+    }
+    if (it->second) {
+        SDL_DestroyTexture(it->second);
+    }
+    m_textures.erase(it);
+    return true;
+}
+
+// VERIFIED: LF2 0x0040c030
+int32_t renderer_t::load_background_surfaces(const background_t* bg, std::vector<SDL_Texture*>* out_textures) {
+    if (!bg) return 0;
+    int32_t loaded = 0;
+    for (const auto& layer : bg->layers) {
+        if (layer.is_rect || layer.path.empty()) {
+            if (out_textures) out_textures->push_back(nullptr);
+            continue;
+        }
+        SDL_Texture* tex = load_texture(layer.path, layer.transparency != 0);
+        if (tex) ++loaded;
+        if (out_textures) out_textures->push_back(tex);
+    }
+    return loaded;
+}
+
+// VERIFIED: LF2 0x0040c0e0
+void renderer_t::free_background_surfaces(const background_t* bg) {
+    if (!bg) return;
+    for (const auto& layer : bg->layers) {
+        if (layer.is_rect || layer.path.empty()) continue;
+        release_texture(layer.path);
+    }
+}
+
+// VERIFIED: LF2 0x0040bf30
+int32_t renderer_t::get_frame_width(const file_t* file, int32_t frame_id) {
+    if (!file || frame_id < 0 || static_cast<uint32_t>(frame_id) >= MAX_FRAMES) return 0;
+    const frame_t& frame = file->frames[frame_id];
+    if (frame.present == 0) return 0;
+
+    const int32_t pic = static_cast<int32_t>(frame.pic);
+    for (int i = 0; i < file->bmp_count && i < 10; ++i) {
+        const int32_t start = file->sheet_start[i];
+        const int32_t total = file->sheet_row[i] * file->sheet_col[i];
+        if (pic >= start && pic < start + total) {
+            return file->sheet_w[i];
+        }
+    }
+    return 0;
+}
+
+// VERIFIED: LF2 0x0040bfb0
+int32_t renderer_t::get_frame_height(const file_t* file, int32_t frame_id) {
+    if (!file || frame_id < 0 || static_cast<uint32_t>(frame_id) >= MAX_FRAMES) return 0;
+    const frame_t& frame = file->frames[frame_id];
+    if (frame.present == 0) return 0;
+
+    const int32_t pic = static_cast<int32_t>(frame.pic);
+    for (int i = 0; i < file->bmp_count && i < 10; ++i) {
+        const int32_t start = file->sheet_start[i];
+        const int32_t total = file->sheet_row[i] * file->sheet_col[i];
+        if (pic >= start && pic < start + total) {
+            return file->sheet_h[i];
+        }
+    }
+    return 0;
 }
 
 // VERIFIED: LF2 0x0040be70
@@ -231,6 +333,22 @@ void renderer_t::draw_sprite(SDL_Texture* tex, const SDL_Rect* src_rect, int32_t
     if (alpha != 255) {
         SDL_SetTextureAlphaMod(tex, 255);
     }
+}
+
+// VERIFIED: LF2 0x0043f310
+void renderer_t::blit_subrect_opaque(SDL_Texture* tex, int32_t sx, int32_t sy, int32_t w, int32_t h,
+                                     int32_t dx, int32_t dy) {
+    if (!m_renderer || !tex || w <= 0 || h <= 0) return;
+
+    SDL_BlendMode prev_blend = SDL_BLENDMODE_BLEND;
+    SDL_GetTextureBlendMode(tex, &prev_blend);
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);
+
+    SDL_Rect src = { sx, sy, w, h };
+    SDL_Rect dst = { dx, dy, w, h };
+    SDL_RenderCopy(m_renderer, tex, &src, &dst);
+
+    SDL_SetTextureBlendMode(tex, prev_blend);
 }
 
 void renderer_t::draw_frame(const file_t* file, uint32_t frame_id,
@@ -346,6 +464,63 @@ void renderer_t::draw_background(const background_t* bg, int32_t camera_x, int32
     s_bg_anim_counter++;
 }
 
+// VERIFIED: LF2 0x0041a050
+void renderer_t::draw_default_arena_bg(int32_t camera_x,
+                                       SDL_Texture* sky_tex,
+                                       SDL_Texture* building_tex,
+                                       SDL_Texture* road_tex) {
+    if (!m_renderer) return;
+
+    if (sky_tex) {
+        draw_sprite(sky_tex, nullptr, 0xfa - camera_x / 100, 0x78, false);
+    }
+    if (building_tex) {
+        for (int32_t x = 0; x < 4000; x += 500) {
+            draw_sprite(building_tex, nullptr, (x - (camera_x * 7) / 10) + 0x1e, 0xaf, false);
+        }
+    }
+
+    fill_color_rect(0, 0x146, 0x31a, 0x14, 0x3f3f3f);
+    fill_color_rect(0, 0x159, 0x31a, 0x9c, 0x575757);
+    fill_color_rect(0, 0x1d7, 0x31a, 0x1e, 0x3f3f3f);
+    fill_color_rect(0, 0x148, 0x31a, 2, 0x373737);
+
+    for (int32_t px = (900 - camera_x) % 0x46; px < 0x319; px += 0x46) {
+        fill_color_rect(px, 0x124, 1, 0x25, 0x577fa7);
+        fill_color_rect(px + 1, 0x124, 1, 0x25, 0x2f4357);
+    }
+
+    fill_color_rect(0, 0x136, 0x31a, 1, 0x577fa7);
+    fill_color_rect(0, 0x137, 0x31a, 1, 0x2f4357);
+    fill_color_rect(0, 0x122, 0x31a, 1, 0x577fa7);
+    fill_color_rect(0, 0x123, 0x31a, 1, 0x2f4357);
+
+    if (road_tex) {
+        for (int32_t rx = 0; rx < 0xc80; rx += 0x140) {
+            draw_sprite(road_tex, nullptr, (rx - camera_x) + 10, 0x186, false);
+        }
+    }
+}
+
+// VERIFIED: LF2 0x00401250
+void renderer_t::fill_surface(uint32_t rgb24) {
+    if (!m_renderer) return;
+    const uint8_t r = static_cast<uint8_t>((rgb24 >> 16) & 0xFFu);
+    const uint8_t g = static_cast<uint8_t>((rgb24 >> 8)  & 0xFFu);
+    const uint8_t b = static_cast<uint8_t>(rgb24         & 0xFFu);
+    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(m_renderer, r, g, b, 255);
+    SDL_RenderClear(m_renderer);
+}
+
+// VERIFIED: LF2 0x00415160
+void renderer_t::fill_color_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t rgb24) {
+    const uint8_t r = static_cast<uint8_t>((rgb24 >> 16) & 0xFFu);
+    const uint8_t g = static_cast<uint8_t>((rgb24 >> 8)  & 0xFFu);
+    const uint8_t b = static_cast<uint8_t>(rgb24         & 0xFFu);
+    draw_rect(x, y, w, h, r, g, b, 255, true);
+}
+
 void renderer_t::draw_rect(int32_t x, int32_t y, int32_t w, int32_t h,
                            uint8_t r, uint8_t g, uint8_t b, uint8_t a, bool filled) {
     if (!m_renderer || w <= 0 || h <= 0) return;
@@ -402,6 +577,25 @@ void renderer_t::draw_text(const std::string& text, int32_t x, int32_t y,
     }
 }
 
+// VERIFIED: LF2 0x00401290
+void renderer_t::draw_text_opaque(const std::string& text, int32_t x, int32_t y,
+                                  uint32_t bg_bgr, uint32_t fg_bgr, int32_t scale) {
+    if (!m_renderer || text.empty()) return;
+    if (scale < 1) scale = 1;
+
+    const uint8_t bg_r = static_cast<uint8_t>(bg_bgr & 0xFFu);
+    const uint8_t bg_g = static_cast<uint8_t>((bg_bgr >> 8)  & 0xFFu);
+    const uint8_t bg_b = static_cast<uint8_t>((bg_bgr >> 16) & 0xFFu);
+
+    const uint8_t fg_r = static_cast<uint8_t>(fg_bgr & 0xFFu);
+    const uint8_t fg_g = static_cast<uint8_t>((fg_bgr >> 8)  & 0xFFu);
+    const uint8_t fg_b = static_cast<uint8_t>((fg_bgr >> 16) & 0xFFu);
+
+    draw_rect(x, y, static_cast<int32_t>(text.size()) * 8 * scale, 8 * scale,
+              bg_r, bg_g, bg_b, 255, true);
+    draw_text(text, x, y, fg_r, fg_g, fg_b, scale, false);
+}
+
 // LIFTED: LF2 0x0041ae60
 void renderer_t::draw_hud(int32_t player_idx, int32_t hp, int32_t max_hp, int32_t mp, int32_t max_mp,
                           SDL_Texture* face_texture) {
@@ -456,6 +650,52 @@ void renderer_t::draw_hud(int32_t player_idx, int32_t hp, int32_t max_hp, int32_
     }
     SDL_SetRenderDrawColor(m_renderer, 160, 160, 180, 255);
     SDL_RenderDrawRect(m_renderer, &mp_bg);
+}
+
+std::string renderer_t::format_hud_status(int32_t game_mode, int32_t stage_num, int32_t difficulty,
+                                            bool show_hint, int32_t* out_x, int32_t* out_y) {
+    std::string label;
+    if (game_mode == 0) {
+        label = "VS mode ";
+    } else if (game_mode == 1) {
+        label = (stage_num / 10 == 5) ? "Survival Stage " : "Stage mode ";
+    } else if (game_mode == 2) {
+        label = "1 on 1 ";
+    } else if (game_mode == 3) {
+        label = "2 on 2 ";
+    } else if (game_mode == 4) {
+        label = "Battle mode ";
+    }
+
+    if (difficulty == 0) {
+        label += "(Difficult)";
+    } else if (difficulty == 1) {
+        label += "(Normal)";
+    } else if (difficulty == 2) {
+        label += "(Easy)";
+    } else if (difficulty == -1) {
+        label += "(CRAZY!)";
+    }
+
+    if (out_x) *out_x = static_cast<int32_t>(label.size()) * -8 + 0x316;
+    if (out_y) *out_y = show_hint ? 0x1fe : 0x213;
+    return label;
+}
+
+// VERIFIED: LF2 0x0041b130
+void renderer_t::draw_hud_status(int32_t game_mode, int32_t stage_num, int32_t difficulty,
+                                 bool show_hint, std::string* out_label,
+                                 int32_t* out_x, int32_t* out_y) {
+    int32_t x = 0;
+    int32_t y = 0;
+    const std::string label = format_hud_status(game_mode, stage_num, difficulty, show_hint, &x, &y);
+    if (out_label) *out_label = label;
+    if (out_x) *out_x = x;
+    if (out_y) *out_y = y;
+
+    if (m_renderer) {
+        draw_text(label, x, y, 255, 255, 255, 1, true);
+    }
 }
 
 } // namespace lf2
