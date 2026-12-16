@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 #include <SDL.h>
 #include "constants.h"
 #include "file.h"
@@ -52,16 +53,28 @@ public:
     SDL_Renderer* get_sdl_renderer() const { return m_renderer; }
 
     // Texture loading & cache management with pure black (0,0,0) color keying
+    SDL_Surface* load_bitmap_surface(const std::string& path, int32_t* out_w = nullptr, int32_t* out_h = nullptr) const;
+    static bool copy_bitmap_surface(SDL_Surface* dst, SDL_Surface* src,
+                                    int32_t x = 0, int32_t y = 0, int32_t dx = 0, int32_t dy = 0);
     SDL_Texture* load_texture(const std::string& path, bool color_key = true);
     SDL_Texture* get_texture(const std::string& path) const;
+    bool release_texture(const std::string& path);
     void clear_textures();
 
-    // Sprite sheet frame slicing (Authentic 1-pixel separator gutter math)
-    bool get_sprite_rect(const file_t* file, uint32_t pic, int& out_sheet_idx, SDL_Rect& out_src_rect) const;
+    // Background layer surface batch preload / release (0x0040c030, 0x0040c0e0)
+    int32_t load_background_surfaces(const background_t* bg, std::vector<SDL_Texture*>* out_textures = nullptr);
+    void free_background_surfaces(const background_t* bg);
 
-    // Direct blit with authentic clipping & flipping
+    // Sprite sheet geometry & cell lookups (0x0040be70, 0x0040bf30, 0x0040bfb0)
+    bool get_sprite_rect(const file_t* file, uint32_t pic, int& out_sheet_idx, SDL_Rect& out_src_rect) const;
+    static int32_t get_frame_width(const file_t* file, int32_t frame_id);
+    static int32_t get_frame_height(const file_t* file, int32_t frame_id);
+
+    // Direct blit with authentic clipping, flipping & opaque subrect blit (0x0043f010, 0x0043f310)
     void draw_sprite(SDL_Texture* tex, const SDL_Rect* src_rect, int32_t dst_x, int32_t dst_y,
                      bool flip_horizontal = false, uint8_t alpha = 255);
+    void blit_subrect_opaque(SDL_Texture* tex, int32_t sx, int32_t sy, int32_t w, int32_t h,
+                             int32_t dx, int32_t dy);
 
     // Frame blitting using exact screen projection math (0x00415d00 / 0x0040be70)
     void draw_frame(const file_t* file, uint32_t frame_id,
@@ -78,18 +91,30 @@ public:
                      int32_t camera_x, int32_t camera_y,
                      int32_t shadow_w = 37, int32_t shadow_h = 9);
 
-    // Multi-layer parallax background rendering (0x0041a302 - 0x0041a320)
+    // Multi-layer parallax background & default fallback arena rendering (0x0041a250, 0x0041a050)
     void draw_background(const background_t* bg, int32_t camera_x, int32_t camera_y);
+    void draw_default_arena_bg(int32_t camera_x,
+                               SDL_Texture* sky_tex = nullptr,
+                               SDL_Texture* building_tex = nullptr,
+                               SDL_Texture* road_tex = nullptr);
 
-    // Primitives: solid/bordered rectangles & bitmap text
+    // Primitives: surface clear, solid/bordered rectangles & bitmap text (0x00401250, 0x00401290, 0x00415160)
+    void fill_surface(uint32_t rgb24);
+    void fill_color_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t rgb24);
     void draw_rect(int32_t x, int32_t y, int32_t w, int32_t h,
                    uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255, bool filled = true);
     void draw_text(const std::string& text, int32_t x, int32_t y,
                    uint8_t r = 255, uint8_t g = 255, uint8_t b = 255, int32_t scale = 1, bool shadow = true);
+    void draw_text_opaque(const std::string& text, int32_t x, int32_t y,
+                          uint32_t bg_bgr, uint32_t fg_bgr, int32_t scale = 1);
 
-    // Authentic HUD status bars (HP / MP / Portrait)
+    // Authentic HUD status bars & mode/difficulty label (0x0041ae60, 0x0041b130)
     void draw_hud(int32_t player_idx, int32_t hp, int32_t max_hp, int32_t mp, int32_t max_mp,
                   SDL_Texture* face_texture = nullptr);
+    static std::string format_hud_status(int32_t game_mode, int32_t stage_num, int32_t difficulty,
+                                         bool show_hint, int32_t* out_x = nullptr, int32_t* out_y = nullptr);
+    void draw_hud_status(int32_t game_mode, int32_t stage_num, int32_t difficulty, bool show_hint,
+                         std::string* out_label = nullptr, int32_t* out_x = nullptr, int32_t* out_y = nullptr);
 
 private:
     std::string normalize_path(const std::string& path) const;

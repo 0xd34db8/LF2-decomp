@@ -82,7 +82,9 @@ LIB_SRCS = \
 	src/data/data_txt.cpp \
 	src/data/dat_loader.cpp \
 	src/graphics/background.cpp \
+	src/graphics/display.cpp \
 	src/graphics/renderer.cpp \
+	src/graphics/frame_debugger.cpp \
 	src/graphics/embedded_ui.cpp \
 	src/audio/audio.cpp \
 	src/audio/bgm.cpp \

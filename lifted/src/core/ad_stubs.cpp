@@ -23,4 +23,22 @@ uint32_t ad_thread_proc(void* param) {
 void ad_thread_start() {
 }
 
+// STUB: LF2 0x004236d0
+void ad_check_and_swap() {
+}
+
+// STUB: LF2 0x004237e0
+void ad_check_refresh_schedule() {
+}
+
+// STUB: LF2 0x0043c780
+int ad_load_config() {
+    return 0;
+}
+
+// STUB: LF2 0x0043cc60
+int ad_load_banner_surface() {
+    return 0;
+}
+
 } // namespace lf2

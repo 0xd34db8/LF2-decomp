@@ -7,9 +7,12 @@
 #include "file.h"
 #include "object.h"
 #include "background.h"
+#include "graphics/display.h"
+#include "graphics/frame_debugger.h"
 #include "renderer.h"
 #include "dat_loader.h"
 #include "cipher.h"
+#include "core/ad_stubs.h"
 #include <cstdio>
 #include <fstream>
 
@@ -363,6 +366,325 @@ int main(int argc, char* argv[]) {
         assert(bg.layers[2].x == 5 && bg.layers[2].y == 6);
 
         std::cout << "    0x0040c160 underscore naming, perspective, rect/rect32 & CRC verified!" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 8: Frame Width/Height Lookups (0x0040BF30, 0x0040BFB0) & Key Consumer (0x00415140)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Frame Width/Height Lookups (0x0040bf30, 0x0040bfb0) & Key Consumer (0x00415140)..." << std::endl;
+    {
+        lf2::file_t file;
+        std::memset(&file, 0, sizeof(file));
+        file.bmp_count = 2;
+        file.sheet_start[0] = 0;  file.sheet_w[0] = 79;  file.sheet_h[0] = 81;
+        file.sheet_row[0] = 10;   file.sheet_col[0] = 7;
+        file.sheet_start[1] = 70; file.sheet_w[1] = 120; file.sheet_h[1] = 95;
+        file.sheet_row[1] = 5;    file.sheet_col[1] = 4;
+
+        file.frames[0].present = 1; file.frames[0].pic = 15;
+        file.frames[1].present = 1; file.frames[1].pic = 75;
+        file.frames[2].present = 0; file.frames[2].pic = 10;
+
+        assert(lf2::renderer_t::get_frame_width(&file, 0) == 79);
+        assert(lf2::renderer_t::get_frame_height(&file, 0) == 81);
+        assert(lf2::renderer_t::get_frame_width(&file, 1) == 120);
+        assert(lf2::renderer_t::get_frame_height(&file, 1) == 95);
+        assert(lf2::renderer_t::get_frame_width(&file, 2) == 0);
+        assert(lf2::renderer_t::get_frame_height(&file, 2) == 0);
+        assert(lf2::renderer_t::get_frame_width(&file, -1) == 0);
+        assert(lf2::renderer_t::get_frame_height(&file, 500) == 0);
+        assert(lf2::renderer_t::get_frame_width(nullptr, 0) == 0);
+
+        uint8_t keys[256];
+        std::memset(keys, 'u', sizeof(keys));
+        keys[0x41] = 'd';
+        assert(lf2::lf2_consume_key_press(keys, 0x41) == true);
+        assert(keys[0x41] == 'u');
+        assert(lf2::lf2_consume_key_press(keys, 0x41) == false);
+        assert(lf2::lf2_consume_key_press(keys, -1) == false);
+        assert(lf2::lf2_consume_key_press(keys, 256) == false);
+        assert(lf2::lf2_consume_key_press(nullptr, 0x41) == false);
+
+        std::cout << "    Frame sheet width/height lookups and single-shot key consumer verified 100%!" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 9: SDL2 Display Context Lifecycle (0x00401000..0x00401BF0, 0x0043BEC0, 0x0043E860..90)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing SDL2 Display Lifecycle & Surface Restore..." << std::endl;
+    {
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        lf2::display_context_t ctx;
+        assert(ctx.check_surfaces() < 0);
+
+        assert(ctx.startup(794, 550, false));
+        assert(ctx.is_video_initialized());
+        assert(ctx.get_width() == 794 && ctx.get_height() == 550);
+
+        SDL_Window* win = ctx.create_window_windowed(true);
+        assert(win != nullptr);
+        assert(std::strcmp(SDL_GetWindowTitle(win), "Little Fighter 2") == 0);
+        int w = 0, h = 0;
+        SDL_GetWindowSize(win, &w, &h);
+        assert(w == 794 && h == 550);
+
+        assert(ctx.init_windowed_viewport(false));
+        assert(ctx.check_surfaces() == 0);
+        assert(ctx.is_using_software());
+
+        ctx.release_renderer();
+        assert(ctx.get_renderer() == nullptr);
+        assert(ctx.check_surfaces() < 0);
+
+        assert(ctx.create_software_renderer());
+        assert(ctx.check_surfaces() == 0);
+
+        // Fullscreen renderer config (3-tier fallback: 2x flip -> 1x flip -> software)
+        ctx.destroy_window();
+        assert(ctx.get_window() == nullptr);
+        assert(ctx.create_window_fullscreen(true) != nullptr);
+        assert(ctx.configure_fullscreen_renderer());
+        assert(ctx.check_surfaces() == 0);
+
+        // Full display init + simulated lost-surface recovery
+        assert(ctx.init_display(false, true));
+        assert(ctx.check_surfaces() == 0);
+        ctx.mark_surface_lost(true);
+        assert(ctx.check_surfaces() < 0);
+        assert(ctx.restore_surfaces(true));
+        assert(ctx.check_surfaces() == 0);
+        assert(!ctx.is_reinitializing());
+
+        ctx.destroy_window();
+        SDL_Quit();
+        std::cout << "    All 12 display context & surface recovery routines verified 100%!" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 10: Surfaces, Opaque Text, Bitmap Copy, Arena BG & HUD Status
+    //          (0x00401250, 0x00401290, 0x004013D0, 0x0040C030/E0, 0x00415160,
+    //           0x0041A050, 0x0041B130, 0x0043ED10, 0x0043EE50, 0x0043EF50, 0x0043F310)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Bitmap Copy, Opaque Blit/Text, Arena BG & HUD Status..." << std::endl;
+    {
+        // Create temp 16x16 24-bit BMP: left half (0,0,0) pure black, right half (0,255,0) green
+        const std::string tmp_bmp = "_test_tmp_gfx_tile.bmp";
+        SDL_Surface* src_surf = SDL_CreateRGBSurfaceWithFormat(0, 16, 16, 24, SDL_PIXELFORMAT_RGB24);
+        assert(src_surf != nullptr);
+        SDL_Rect left_half = { 0, 0, 8, 16 };
+        SDL_Rect right_half = { 8, 0, 8, 16 };
+        SDL_FillRect(src_surf, &left_half, SDL_MapRGB(src_surf->format, 0, 0, 0));
+        SDL_FillRect(src_surf, &right_half, SDL_MapRGB(src_surf->format, 0, 255, 0));
+        assert(SDL_SaveBMP(src_surf, tmp_bmp.c_str()) == 0);
+
+        // Test copy_bitmap_surface (0x004013d0) with default dx=0, dy=0 and cropped copy
+        SDL_Surface* dst_full = SDL_CreateRGBSurfaceWithFormat(0, 16, 16, 24, SDL_PIXELFORMAT_RGB24);
+        assert(dst_full != nullptr);
+        assert(lf2::renderer_t::copy_bitmap_surface(dst_full, src_surf, 0, 0, 0, 0));
+        uint8_t* p_full = static_cast<uint8_t*>(dst_full->pixels);
+        // Right half pixel (10, 4) in RGB24 should be (0, 255, 0)
+        uint8_t* px_right = p_full + 4 * dst_full->pitch + 10 * 3;
+        assert(px_right[0] == 0 && px_right[1] == 255 && px_right[2] == 0);
+        assert(!lf2::renderer_t::copy_bitmap_surface(nullptr, src_surf));
+
+        SDL_FreeSurface(dst_full);
+        SDL_FreeSurface(src_surf);
+
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        lf2::display_context_t disp;
+        assert(disp.init_display(false, true));
+        lf2::renderer_t renderer(disp.get_renderer());
+
+        // Test load_bitmap_surface (0x0043ed10) on temp BMP & embedded UI asset
+        int32_t bmp_w = 0, bmp_h = 0;
+        SDL_Surface* loaded_tmp = renderer.load_bitmap_surface(tmp_bmp, &bmp_w, &bmp_h);
+        assert(loaded_tmp != nullptr && bmp_w == 16 && bmp_h == 16);
+        SDL_FreeSurface(loaded_tmp);
+
+        int32_t emb_w = 0, emb_h = 0;
+        SDL_Surface* loaded_emb = renderer.load_bitmap_surface("data\\ui\\menu.bmp", &emb_w, &emb_h);
+        if (loaded_emb) {
+            assert(emb_w > 0 && emb_h > 0);
+            SDL_FreeSurface(loaded_emb);
+        }
+
+        // Test load_background_surfaces (0x0040c030) & free_background_surfaces (0x0040c0e0)
+        lf2::background_t bg;
+        lf2::bg_layer_t l_bmp{};
+        l_bmp.path = tmp_bmp;
+        l_bmp.transparency = 1;
+        lf2::bg_layer_t l_rect{};
+        l_rect.is_rect = true;
+        bg.layers.push_back(l_bmp);
+        bg.layers.push_back(l_rect);
+
+        std::vector<SDL_Texture*> bg_texs;
+        assert(renderer.load_background_surfaces(&bg, &bg_texs) == 1);
+        assert(bg_texs.size() == 2 && bg_texs[0] != nullptr && bg_texs[1] == nullptr);
+        assert(renderer.get_texture(tmp_bmp) == bg_texs[0]);
+
+        auto read_pixel_rgb24 = [&](int px, int py) -> uint32_t {
+            SDL_Rect r = { px, py, 1, 1 };
+            uint32_t pix = 0;
+            assert(SDL_RenderReadPixels(disp.get_renderer(), &r, SDL_PIXELFORMAT_ARGB8888, &pix, 4) == 0);
+            return pix & 0x00FFFFFFu;
+        };
+
+        // Test fill_surface (0x00401250) & fill_color_rect (0x00415160)
+        renderer.fill_surface(0x112233u);
+        assert(read_pixel_rgb24(5, 5) == 0x112233u);
+        renderer.fill_color_rect(100, 100, 40, 20, 0xAABBCCu);
+        assert(read_pixel_rgb24(110, 108) == 0xAABBCCu);
+        assert(read_pixel_rgb24(99, 108) == 0x112233u);
+
+        // Test color-keyed draw_sprite preserves destination vs blit_subrect_opaque (0x0043f310) copies black
+        SDL_Rect left_src = { 0, 0, 8, 8 };
+        renderer.draw_sprite(bg_texs[0], &left_src, 120, 100, false);
+        assert(read_pixel_rgb24(124, 104) == 0xAABBCCu); // transparent black preserves background
+        renderer.blit_subrect_opaque(bg_texs[0], 0, 0, 8, 8, 100, 100);
+        assert(read_pixel_rgb24(104, 104) == 0x000000u); // opaque blit writes pure black
+
+        // Release surface cache (0x0043ef50 / 0x0040c0e0)
+        renderer.free_background_surfaces(&bg);
+        assert(renderer.get_texture(tmp_bmp) == nullptr);
+        assert(renderer.release_texture(tmp_bmp) == false);
+        std::remove(tmp_bmp.c_str());
+
+        // Test draw_text_opaque (0x00401290) with Win32 BGR COLORREF (0x00332211 -> RGB 0x112233)
+        renderer.fill_surface(0x000000u);
+        renderer.draw_text_opaque("A", 50, 50, 0x00332211u, 0x00FFFFFFu, 1);
+        // Bottom-left pixel (0,0) is filled with bg color; interior stroke has fg white
+        assert(read_pixel_rgb24(50, 50) == 0x112233u);
+        bool saw_fg = false;
+        for (int yy = 50; yy < 58 && !saw_fg; ++yy) {
+            for (int xx = 50; xx < 58 && !saw_fg; ++xx) {
+                if (read_pixel_rgb24(xx, yy) == 0xFFFFFFu) saw_fg = true;
+            }
+        }
+        assert(saw_fg);
+
+        // Test draw_default_arena_bg (0x0041a050) exact fills & fence posts
+        renderer.fill_surface(0x000000u);
+        renderer.draw_default_arena_bg(0);
+        assert(read_pixel_rgb24(10, 0x146) == 0x3f3f3fu);
+        assert(read_pixel_rgb24(10, 0x148) == 0x373737u);
+        assert(read_pixel_rgb24(10, 0x160) == 0x575757u);
+        assert(read_pixel_rgb24(10, 0x1e0) == 0x3f3f3fu);
+        assert(read_pixel_rgb24(10, 0x122) == 0x577fa7u);
+        assert(read_pixel_rgb24(10, 0x123) == 0x2f4357u);
+        assert(read_pixel_rgb24(60, 0x128) == 0x577fa7u); // (900 - 0) % 70 == 60
+        assert(read_pixel_rgb24(61, 0x128) == 0x2f4357u);
+
+        // Test format_hud_status / draw_hud_status (0x0041b130)
+        int32_t sx = 0, sy = 0;
+        std::string label;
+        renderer.draw_hud_status(0, 10, 0, false, &label, &sx, &sy);
+        assert(label == "VS mode (Difficult)");
+        assert(sx == static_cast<int32_t>(label.size()) * -8 + 0x316);
+        assert(sy == 0x213);
+
+        label = lf2::renderer_t::format_hud_status(1, 50, -1, true, &sx, &sy);
+        assert(label == "Survival Stage (CRAZY!)");
+        assert(sy == 0x1fe);
+        assert(lf2::renderer_t::format_hud_status(1, 10, 1, false) == "Stage mode (Normal)");
+        assert(lf2::renderer_t::format_hud_status(2, 0, 2, false) == "1 on 1 (Easy)");
+        assert(lf2::renderer_t::format_hud_status(3, 0, 1, false) == "2 on 2 (Normal)");
+        assert(lf2::renderer_t::format_hud_status(4, 0, 0, false) == "Battle mode (Difficult)");
+
+        renderer.clear_textures();
+        disp.destroy_window();
+        SDL_Quit();
+        std::cout << "    Surfaces, opaque blit/text, arena background & HUD status verified 100%!" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 11: Frame Debugger State Machine (0x004151D0) & Offline Ad Stubs Link
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Frame Debugger (0x004151d0) & Ad Stubs..." << std::endl;
+    {
+        lf2::ad_check_and_swap();
+        lf2::ad_check_refresh_schedule();
+        assert(lf2::ad_load_config() == 0);
+        assert(lf2::ad_load_banner_surface() == 0);
+
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        lf2::display_context_t disp;
+        assert(disp.init_display(false, true));
+        lf2::renderer_t renderer(disp.get_renderer());
+
+        lf2::file_t* file = new lf2::file_t();
+        std::memset(file, 0, sizeof(*file));
+        file->bmp_count = 1;
+        file->sheet_start[0] = 0; file->sheet_w[0] = 80; file->sheet_h[0] = 60;
+        file->sheet_row[0] = 10;  file->sheet_col[0] = 2;
+
+        file->frames[0].present = 1;
+        std::memcpy(file->frames[0].name, "stnd", 4);
+        file->frames[0].wait = 5;
+        file->frames[0].next = 5;
+        file->frames[5].present = 1;
+        std::memcpy(file->frames[5].name, "walk", 4);
+
+        uint8_t keys[256];
+        std::memset(keys, 'u', sizeof(keys));
+        lf2::frame_debugger_state_t dbg{};
+        bool saved_called = false;
+
+        // Step 1: initialization + auto-center (w/2=40, h=60) + PgDn -> frame 5
+        keys[0x22] = 'd'; // PgDn
+        lf2::frame_debugger_step(dbg, renderer, file, keys, nullptr, nullptr, nullptr,
+                                 [&]() { saved_called = true; });
+        assert(dbg.initialized);
+        assert(dbg.blink_toggle == 1);
+        assert(dbg.frame_idx == 5);
+        assert(file->frames[5].centerx == 40 && file->frames[5].centery == 60);
+
+        // Step 2: PgDn wraps 5 -> 0, then Save ('S'), 'N' -> cpoint mode, [ wraps vaction -> 0x90
+        keys[0x22] = 'd'; // PgDn wraps 5 -> 0
+        keys[0x53] = 'd'; // 'S'
+        keys[0x4E] = 'd'; // 'N' -> point_mode = 1
+        keys[0xDB] = 'd'; // '[' -> cpoint.vaction wraps 0x82..0x90
+        file->frames[0].cpoint.vaction = 0x82;
+        lf2::frame_debugger_step(dbg, renderer, file, keys, nullptr, nullptr, nullptr,
+                                 [&]() { saved_called = true; });
+        assert(saved_called);
+        assert(dbg.frame_idx == 0);
+        assert(dbg.point_mode == 1);
+        assert(file->frames[0].cpoint.vaction == 0x90);
+
+        // Step 3: Insert itr box, cycle kind, mouse drag resize, then switch to bdy & insert
+        keys[0x2D] = 'd'; // Insert itr
+        keys[0x4B] = 'd'; // 'K' cycle itr kind (0 -> 1)
+        dbg.mouse_lbutton = 1;
+        dbg.mouse_x = 180; dbg.mouse_y = 170;
+        lf2::frame_debugger_step(dbg, renderer, file, keys);
+        assert(file->frames[0].itrs_size == 1);
+        assert(file->frames[0].itrs[0].kind == 1);
+
+        // Finish drag to (190, 185) -> w = 11, h = 16
+        dbg.mouse_x = 190; dbg.mouse_y = 185;
+        lf2::frame_debugger_step(dbg, renderer, file, keys);
+        assert(file->frames[0].itrs[0].w == 11 && file->frames[0].itrs[0].h == 16);
+        dbg.mouse_lbutton = 0;
+
+        // Delete itr + 'M' switch to bdy + Insert bdy + 'K' cycle kind
+        keys[0x2E] = 'd'; // Delete itr
+        lf2::frame_debugger_step(dbg, renderer, file, keys);
+        assert(file->frames[0].itrs_size == 0);
+
+        keys[0x4D] = 'd'; // 'M' -> box_mode = 1
+        keys[0x2D] = 'd'; // Insert bdy
+        keys[0x4B] = 'd'; // 'K'
+        lf2::frame_debugger_step(dbg, renderer, file, keys);
+        assert(dbg.box_mode == 1);
+        assert(file->frames[0].bdys_size == 1);
+        assert(file->frames[0].bdys[0].kind == 1);
+
+        lf2::dat_loader_t::free_file_resources(file);
+        delete file;
+        disp.destroy_window();
+        SDL_Quit();
+        std::cout << "    Frame debugger step, box editing & ad stubs verified 100%!" << std::endl;
     }
 
     std::cout << "[SUCCESS] All Graphics, Sprite Management & Camera Pipeline tests passed 100%!" << std::endl;
