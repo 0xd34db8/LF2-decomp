@@ -251,6 +251,271 @@ void test_live_loopback_lockstep() {
     std::cout << "    Full 14-byte, 77-byte, 3001-byte handshake and bidirectional 22-byte lockstep verified 100%!" << std::endl;
 }
 
+void test_ipv4_filter_and_adapter_selection() {
+    std::cout << "[+] Testing IPv4 Privacy Filter & Adapter Selection (0x00402A60, 0x00402AD0, 0x00402B60)..." << std::endl;
+
+    // Null & public / non-filtered ranges
+    assert(network_manager_t::is_public_ipv4(nullptr) == true);
+    assert(network_manager_t::is_public_ipv4("") == true);
+    assert(network_manager_t::is_public_ipv4("203.0.113.5") == true);
+    assert(network_manager_t::is_public_ipv4("172.16.0.1") == true);   // LF2 does not filter 172.16.x.x
+    assert(network_manager_t::is_public_ipv4("100.64.0.1") == true);   // Only "10." is filtered
+    assert(network_manager_t::is_public_ipv4("192.169.1.1") == true);
+
+    // Filtered private/loopback/link-local prefixes
+    assert(network_manager_t::is_public_ipv4("10.0.0.1") == false);
+    assert(network_manager_t::is_public_ipv4("192.168.1.50") == false);
+    assert(network_manager_t::is_public_ipv4("169.254.12.34") == false);
+    assert(network_manager_t::is_public_ipv4("127.0.0.1") == false);
+    assert(network_manager_t::is_public_ipv4("127.1.2.3") == false);
+
+    // Adapter selection (0x00402AD0)
+    std::string selected;
+    assert(network_manager_t::select_local_ipv4({}, selected) == 0);
+    assert(selected.empty());
+
+    std::vector<std::string> mixed = {"192.168.1.2", "10.0.0.5", "198.51.100.9", "203.0.113.1"};
+    assert(network_manager_t::select_local_ipv4(mixed, selected) == 2);
+    assert(selected == "198.51.100.9");
+
+    // 5-adapter cap: 6th public entry must not be inspected, falls back to index 0
+    std::vector<std::string> capped = {
+        "127.0.0.1", "192.168.0.1", "10.0.0.1", "169.254.1.1", "127.0.1.1", "8.8.8.8"
+    };
+    assert(network_manager_t::select_local_ipv4(capped, selected) == 0);
+    assert(selected == "127.0.0.1");
+
+    // WinSock/adapter init (0x00402B60)
+    assert(network_manager_t::initialize_subsystem());
+    network_manager_t::shutdown_subsystem();
+
+    std::cout << "    IPv4 filter, 5-adapter scan cap, and WinSock init verified 100%!" << std::endl;
+}
+
+void test_lobby_input_state_machine() {
+    std::cout << "[+] Testing Net Lobby Keystroke Input (0x004031B0, 0x004031D0)..." << std::endl;
+
+    static_assert(sizeof(net_lobby_input_t) == 0x138, "net_lobby_input_t must be 312 bytes");
+    static_assert(offsetof(net_lobby_input_t, text) == 0x004, "text offset mismatch");
+    static_assert(offsetof(net_lobby_input_t, cursor) == 0x130, "cursor offset mismatch");
+    static_assert(offsetof(net_lobby_input_t, key_count) == 0x134, "key_count offset mismatch");
+
+    net_lobby_input_t input{};
+    std::memcpy(input.text, "192.168.0.1", 12);
+    input.active = 1;
+    input.cursor = 11;
+    input.key_count = 11;
+
+    // 0x004031B0 resets control fields while preserving pre-existing text buffer
+    net_lobby_input_ctor(&input);
+    assert(input.active == 0);
+    assert(input.cursor == 0);
+    assert(input.key_count == 0);
+    assert(std::memcmp(input.text, "192.168.0.1", 12) == 0);
+
+    // 0x004031D0 handles '0'..'9', ' ', '.', and exact 'B'..'Y' range (excluding 'A' and 'Z')
+    input.active = 1;
+    const uint32_t keys[] = { '1', '2', '7', 0xBE, '0', 0x20, 'B', 'Y', 'A', 'Z', '/' };
+    for (uint32_t vk : keys) {
+        net_lobby_key_msg(&input, vk);
+    }
+    assert(std::strcmp(input.text, "127.0 BY") == 0);
+    assert(input.cursor == 8);
+    assert(input.key_count == 8);
+
+    // Backspace deletes last char without decrementing key_count, clamps at 0
+    net_lobby_key_msg(&input, 0x08);
+    net_lobby_key_msg(&input, 0x08);
+    assert(std::strcmp(input.text, "127.0 ") == 0);
+    assert(input.cursor == 6);
+    assert(input.key_count == 8);
+
+    for (int i = 0; i < 10; ++i) {
+        net_lobby_key_msg(&input, 0x08);
+    }
+    assert(input.cursor == 0);
+    assert(input.text[0] == '\0');
+
+    // Enter deactivates input widget
+    net_lobby_key_msg(&input, 0x0D);
+    assert(input.active == 0);
+
+    std::cout << "    Net lobby ctor and WM_KEYDOWN quirk ('B'..'Y' excl A/Z, '.', BS, Enter) verified 100%!" << std::endl;
+}
+
+void test_handshake_codec_async_accept_and_exit() {
+    std::cout << "[+] Testing 77-Byte Codec, FD_ACCEPT/FD_CLOSE, and Exit Banner (0x00402EC0, 0x00402D70)..." << std::endl;
+
+    // 1. Pure 77-byte codec parity checks
+    net_session_state_t host_cfg{};
+    std::snprintf(host_cfg.local_player_names[0], 12, "Dennis");
+    std::snprintf(host_cfg.local_player_names[1], 12, "Davis");
+    host_cfg.local_player_names[2][0] = '\0';
+    std::snprintf(host_cfg.local_player_names[3], 12, "Louis");
+
+    net_handshake_77_t built = network_manager_t::build_host_handshake_77(host_cfg);
+    assert(std::memcmp(built.slot_mask, "11110000", 8) == 0);
+    for (int i = 0; i < 24; ++i) {
+        assert(built.padding_zeros[i] == '0');
+    }
+    assert(std::memcmp(built.player_names, "Dennis_____Davis_________________Louis______", 44) == 0);
+    assert(built.null_terminator == '\0');
+
+    net_handshake_77_t client_sample{};
+    std::memcpy(client_sample.slot_mask, "10001100", 8);
+    std::memset(client_sample.padding_zeros, '0', 24);
+    std::memcpy(client_sample.player_names, "Woody______John_____________________________", 44);
+    client_sample.null_terminator = '\0';
+
+    net_session_state_t applied{};
+    network_manager_t::apply_client_handshake_77(applied, client_sample);
+    assert(applied.connected_flag == 1);
+    assert(applied.slot_map[0] == -1);
+    assert(applied.slot_map[1] == 2);
+    assert(applied.slot_map[2] == 3);
+    assert(applied.slot_map[3] == 4);
+    assert(applied.slot_map[4] == -1);
+    assert(applied.slot_map[5] == -1);
+    assert(applied.slot_map[6] == 0);
+    assert(std::strcmp(applied.remote_player_names[0], "Woody") == 0);
+    assert(std::strcmp(applied.remote_player_names[1], "John") == 0);
+    assert(applied.remote_player_names[2][0] == '\0');
+
+    // 2. Exit banner formatting
+    assert(network_manager_t::build_exit_packet(nullptr) == "Client want to EXIT.");
+    assert(network_manager_t::build_exit_packet("") == "Client want to EXIT.");
+    assert(network_manager_t::build_exit_packet("Host123") == "Client want to EXIT.Host");
+
+    // 3. Non-accept event dispatch checks
+    network_manager_t dummy;
+    net_session_state_t dummy_session{};
+    bool remote_closed = false;
+    assert(dummy.handle_socket_event(LF2_FD_READ, dummy_session, &remote_closed) == true);
+    assert(!remote_closed);
+    assert(dummy.handle_socket_event(LF2_FD_CONNECT, dummy_session, &remote_closed) == true);
+    assert(!remote_closed);
+    assert(dummy.handle_socket_event(0x99, dummy_session, &remote_closed) == false);
+    assert(dummy.handle_socket_event(LF2_FD_CLOSE, dummy_session, &remote_closed) == true);
+    assert(remote_closed);
+
+    // 4. Live loopback FD_ACCEPT full handshake + close_and_exit banner
+    network_manager_t host;
+    network_manager_t client;
+
+    uint16_t port = 12355;
+    bool listening = false;
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        if (host.start_host(static_cast<uint16_t>(port + attempt))) {
+            port = static_cast<uint16_t>(port + attempt);
+            listening = true;
+            break;
+        }
+    }
+    assert(listening);
+
+    net_session_state_t live_host_session{};
+    std::snprintf(live_host_session.local_player_names[0], 12, "Julian");
+    std::snprintf(live_host_session.local_player_names[1], 12, "Firzen");
+
+    bool client_handshake_ok = false;
+    bool client_closed_ok = false;
+    net_handshake_77_t host_pkt_seen_by_client{};
+    uint8_t prng_seen_by_client[3000] = {};
+
+    std::thread client_thr([&]() {
+        if (!client.connect_to_host("127.0.0.1", port)) {
+            return;
+        }
+
+        bool got_14 = false;
+        for (int i = 0; i < 40; ++i) {
+            if (client.receive_handshake_14()) {
+                got_14 = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (!got_14) return;
+
+        net_handshake_77_t c_slots{};
+        std::memcpy(c_slots.slot_mask, "00001100", 8);
+        std::memset(c_slots.padding_zeros, '0', 24);
+        std::memcpy(c_slots.player_names, "ClientP5___ClientP6_________________________", 44);
+        c_slots.null_terminator = '\0';
+        if (!client.send_slots_77(c_slots)) return;
+
+        bool got_77 = false;
+        for (int i = 0; i < 40; ++i) {
+            if (client.receive_slots_77(host_pkt_seen_by_client)) {
+                got_77 = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (!got_77) return;
+
+        bool got_prng = false;
+        for (int i = 0; i < 40; ++i) {
+            if (client.receive_prng_seed_3001(prng_seen_by_client)) {
+                got_prng = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (!got_prng) return;
+
+        client_handshake_ok = true;
+
+        net_session_state_t client_exit_state{};
+        std::snprintf(client_exit_state.local_player_tag, 8, "ABCD");
+        client_closed_ok = client.close_and_exit(&client_exit_state);
+    });
+
+    // Wait briefly until kernel queues the connecting client, then invoke FD_ACCEPT
+    bool accept_ok = false;
+    for (int i = 0; i < 40; ++i) {
+        if (host.handle_socket_event(LF2_FD_ACCEPT, live_host_session)) {
+            accept_ok = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    client_thr.join();
+
+    assert(accept_ok);
+    assert(client_handshake_ok);
+    assert(client_closed_ok);
+    assert(!client.is_connected());
+    assert(live_host_session.net_role == 2);
+    assert(live_host_session.connected_flag == 1);
+    assert(live_host_session.slot_map[4] == -1);
+    assert(live_host_session.slot_map[5] == -1);
+    assert(std::strcmp(live_host_session.remote_player_names[0], "ClientP5") == 0);
+    assert(std::strcmp(live_host_session.remote_player_names[1], "ClientP6") == 0);
+    assert(std::memcmp(host_pkt_seen_by_client.slot_mask, "11110000", 8) == 0);
+    assert(std::memcmp(prng_seen_by_client, lf2_random_active_table(), 3000) == 0);
+
+    // Host should receive the 24-byte "Client want to EXIT.ABCD" banner sent by close_and_exit
+    char exit_buf[64] = {};
+    int total_exit = 0;
+    for (int i = 0; i < 40 && total_exit < 24; ++i) {
+        int r = host.receive_raw(exit_buf + total_exit, static_cast<int>(sizeof(exit_buf)) - 1 - total_exit);
+        if (r > 0) {
+            total_exit += r;
+            if (total_exit >= 24) break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    assert(total_exit == 24);
+    assert(std::strcmp(exit_buf, "Client want to EXIT.ABCD") == 0);
+
+    // Calling close_and_exit on already offline client returns false cleanly
+    assert(client.close_and_exit(nullptr) == false);
+    host.disconnect();
+
+    std::cout << "    Live FD_ACCEPT handshake, PRNG sync, and close_and_exit banner verified 100%!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -260,6 +525,9 @@ int main(int argc, char* argv[]) {
     test_input_packing();
     test_checksum_and_sync();
     test_live_loopback_lockstep();
+    test_ipv4_filter_and_adapter_selection();
+    test_lobby_input_state_machine();
+    test_handshake_codec_async_accept_and_exit();
 
     std::cout << "[SUCCESS] All Network Sync & Lockstep Protocol tests passed with 100% precision!" << std::endl;
     return 0;
