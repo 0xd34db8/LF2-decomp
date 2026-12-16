@@ -16,7 +16,7 @@ lifted/
 │   ├── core/           # Memory layouts (object_t/global_t/frame_t), PRNG, SDL2 joystick slots, ad stubs, replay
 │   ├── data/           # .dat lexer & sound slot cache, data.txt orchestrator, cipher CLI & control.txt parser
 │   ├── gameplay/       # Combat dispatcher, hitbox intersection, entity physics, AI & weapons
-│   ├── graphics/       # Software renderer, parallax background & embedded UI bitmaps
+│   ├── graphics/       # SDL2 display context, clipped software renderer, parallax BG, frame debugger & embedded UI
 │   └── net/            # WinSock/adapter IPv4 filter, 77-byte handshake, lobby input & 22-byte lockstep
 ├── tests/              # 16 unit test suites (+ 30-frame engine verification)
 ├── tools/              # Embedded UI asset generation pipeline

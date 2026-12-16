@@ -28,9 +28,9 @@ Forensic decompilation and modern C++20 / SDL2 source lift of the original *Litt
 | `core` | 8 | 8 | 8 | 5 | 5 | 62.5% |
 | `data` | 25 | 25 | 25 | 25 | 25 | 100.0% |
 | `gameplay` | 38 | 38 | 38 | 38 | 37 | 100.0% |
-| `graphics` | 40 | 40 | 40 | 8 | 2 | 20.0% |
+| `graphics` | 40 | 40 | 40 | 36 | 30 | 90.0% |
 | `net` | 8 | 8 | 8 | 8 | 8 | 100.0% |
-| **Total** | **183** | **183** | **183** | **130** | **112** | **71.0%** |
+| **Total** | **183** | **183** | **183** | **158** | **140** | **86.3%** |
 
 <sub>Game-code denominator: `183` verified `.text` procedures (`37` static `zlib 1.1.4` functions and `24` Win32 import thunks excluded).</sub>
 <!-- PROGRESS:END -->
