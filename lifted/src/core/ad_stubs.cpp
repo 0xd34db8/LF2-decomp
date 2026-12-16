@@ -41,4 +41,22 @@ int ad_load_banner_surface() {
     return 0;
 }
 
+// STUB: LF2 0x00423b00
+void ad_banner_render(int* prev_lbutton) {
+    (void)prev_lbutton;
+}
+
+// STUB: LF2 0x0043c4a0
+int ad_banner_init() {
+    return 0;
+}
+
+// STUB: LF2 0x0043c690
+void ad_info_reset() {
+}
+
+// STUB: LF2 0x0043c710
+void ad_info_save() {
+}
+
 } // namespace lf2

@@ -55,6 +55,11 @@ void tournament_manager_t::init(tournament_match_type_t match_type, uint32_t con
     m_match_history.clear();
 }
 
+// VERIFIED: LF2 0x00434ab0
+void tournament_manager_t::init_2on2(uint32_t contestant_count) {
+    init(tournament_match_type_t::MATCH_2ON2, contestant_count);
+}
+
 void tournament_manager_t::set_contestant(uint32_t slot, int32_t char_id,
                                          tournament_controller_t controller,
                                          bool is_boss,

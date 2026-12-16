@@ -13,5 +13,9 @@ void ad_check_and_swap();
 void ad_check_refresh_schedule();
 int ad_load_config();
 int ad_load_banner_surface();
+void ad_banner_render(int* prev_lbutton);
+int ad_banner_init();
+void ad_info_reset();
+void ad_info_save();
 
 } // namespace lf2

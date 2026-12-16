@@ -170,7 +170,6 @@ survival_wave_spec_t survival_manager_t::generate_wave(uint32_t wave_number) con
     return wave;
 }
 
-// PARTIAL: LF2 0x00434ab0
 survival_wave_spec_t survival_manager_t::generate_wave_from_stage_data(const stage_manager_t& stage_mgr, uint32_t wave_number) const {
     const stage_definition_t* s50 = stage_mgr.get_stage(50);
     if (s50 && wave_number >= 1 && wave_number <= s50->phases.size()) {

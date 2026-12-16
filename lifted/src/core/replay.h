@@ -118,6 +118,37 @@ enum class replay_format_t {
 void replay_free_buffer_slot(uint8_t*& ptr_slot);
 void replay_free_buffer_slot(std::vector<uint8_t>& buffer_slot);
 
+// Input state descriptor for replay_pack_initial_state (0x0043D2C0)
+struct replay_initial_state_t {
+    int32_t                    game_mode{0};
+    int32_t                    difficulty{1};
+    int32_t                    stage_number{0};
+    int32_t                    unlock_chars{0};
+    int32_t                    unlock_fkeys{0};
+    int32_t                    bg_id{0};
+    int32_t                    data_crc{0};
+    int32_t                    version_code{0};
+    std::array<std::string, 8> player_names{};
+    std::string                author_name;
+    std::string                info_text;
+    std::string                password_header;
+    std::string                bgm_path;
+    const uint8_t*             is_object_exists{nullptr}; // 18 slots
+    object_t* const*           objects{nullptr};          // 18 slots
+    std::array<int32_t, 22>    troop_active{};
+    std::array<int32_t, 22>    troop_max{};
+    std::array<int32_t, 22>    troop_reserve{};
+    std::array<int32_t, 22>    troop_cap{};
+    int32_t                    prng_index{0};
+    const uint8_t*             prng_table_3001{nullptr};  // optional 3001-byte PRNG table
+    std::array<int32_t, 10>    stage_random_fighters{};
+    int32_t                    stage_random_extra{0};
+    int32_t                    stage_seed{0};
+};
+
+// 1:1 Parity with 0x0043D2C0: Allocate 6.49 MB replay block and pack initial match state
+bool replay_pack_initial_state(std::vector<uint8_t>& out_block, const replay_initial_state_t& state);
+
 // 1:1 Parity with 0x0043DD60 & 0x0043E620 secondary obfuscation cipher
 void replay_cipher_encrypt(uint8_t* buffer, size_t size);
 void replay_cipher_decrypt(uint8_t* buffer, size_t size);

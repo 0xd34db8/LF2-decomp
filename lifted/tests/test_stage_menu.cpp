@@ -4,10 +4,15 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <SDL.h>
+#include "app/app.h"
+#include "app/hud_overlays.h"
 #include "app/menu.h"
 #include "app/stage.h"
+#include "core/ad_stubs.h"
 #include "data/cipher.h"
 #include "gameplay/entity.h"
+#include "graphics/display.h"
 
 using namespace lf2;
 
@@ -263,13 +268,150 @@ void test_stage_dat_loader_binary_parity()
     std::cout << "    0x0040c910 multi-line tokens, bound+80 default x, <soldier> times=50 & defaults verified!" << std::endl;
 }
 
-int main()
+void test_hud_overlays_loading_and_charmenu()
 {
+    std::cout << "[+] Testing Replay HUD, Select/Border Rects, Menu BG, Loading Tick, Pump & Charmenu..." << std::endl;
+
+    // 1. Offline ad stubs linkage checks (0x00423b00, 0x0043c4a0, 0x0043c690, 0x0043c710)
+    int dummy_lbtn = 0;
+    ad_banner_render(&dummy_lbtn);
+    assert(ad_banner_init() == 0);
+    ad_info_reset();
+    ad_info_save();
+
+    // 2. Display context create_window_and_device (0x0043bdd0)
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    display_context_t disp;
+    int pmode = 0;
+    assert(disp.create_window_and_device(false, &pmode, true));
+    assert(pmode == 3);
+    assert(disp.create_window_and_device(true, &pmode, true));
+    assert(pmode == 2);
+
+    // Switch back to windowed software renderer for pixel-accurate readback checks
+    assert(disp.create_window_and_device(false, &pmode, true));
+    renderer_t renderer(disp.get_renderer());
+
+    auto read_pixel = [&](int px, int py) -> uint32_t {
+        SDL_Rect r = { px, py, 1, 1 };
+        uint32_t pix = 0;
+        assert(SDL_RenderReadPixels(disp.get_renderer(), &r, SDL_PIXELFORMAT_ARGB8888, &pix, 4) == 0);
+        return pix & 0x00FFFFFFu;
+    };
+
+    // 3. load_game_art_clear (0x0043e8e0) & present_backbuffer (0x0043e940)
+    uint32_t fmt = 0;
+    renderer.fill_color_rect(10, 10, 8, 8, 0x112233u);
+    assert(load_game_art_clear(renderer, &fmt));
+    assert(read_pixel(12, 12) == 0x000000u);
+    assert(present_backbuffer(renderer, 1) == 0);
+    assert(present_backbuffer(renderer, 3) == 0);
+    assert(present_backbuffer(renderer, 99) == 99);
+
+    // 4. draw_border_rect (0x00438ad0) & draw_select_rect (0x004389a0)
+    renderer.fill_surface(0x000000u);
+    draw_border_rect(renderer, 20, 30, 12, 10, 0xFF0000u);
+    assert(read_pixel(20, 30) == 0x000000u); // clipped corner untouched
+    assert(read_pixel(21, 30) == 0xFF0000u); // top edge
+    assert(read_pixel(21, 39) == 0xFF0000u); // bottom edge
+    assert(read_pixel(20, 31) == 0xFF0000u); // left edge
+    assert(read_pixel(31, 31) == 0xFF0000u); // right edge
+
+    uint32_t anim = 0;
+    renderer.fill_surface(0x000000u);
+    draw_select_rect(renderer, 50, 60, 12, 10, 0x00FF00u, anim);
+    assert(anim == 1);
+    assert(read_pixel(50, 59) == 0x000000u); // thin 1px phase
+
+    renderer.fill_surface(0x000000u);
+    draw_select_rect(renderer, 50, 60, 12, 10, 0x00FF00u, anim);
+    assert(anim == 2);
+    assert(read_pixel(50, 59) == 0x00FF00u); // thick 2px outer ring
+    assert(read_pixel(50, 60) == 0x00FF00u); // thick 2px inner ring
+    draw_select_rect(renderer, 50, 60, 12, 10, 0x00FF00u, anim);
+    draw_select_rect(renderer, 50, 60, 12, 10, 0x00FF00u, anim);
+    assert(anim == 0);
+
+    // 5. render_replay_hud (0x0041b390)
+    replay_hud_layout_t rh_battle = render_replay_hud(&renderer, 4, 108000, 45, "Marti", "Final");
+    assert(rh_battle.show_author && rh_battle.author_y == 0x9b);
+    assert(rh_battle.show_info && rh_battle.info_y == 0xb1);
+    assert(rh_battle.timer_text == "00:02 / 01:00:00");
+
+    replay_hud_layout_t rh_hidden = render_replay_hud(&renderer, 0, 900, 15, "<No name>", "<No info>");
+    assert(!rh_hidden.show_author && !rh_hidden.show_info);
+    assert(rh_hidden.timer_text == "00:01 / 00:30");
+
+    // 6. menu_bg_load (0x00423840) & menu_bg_free (0x00423910)
+    menu_bg_state_t mbg{};
+    menu_bg_load(renderer, mbg, 0);
+    assert(mbg.bg_index == 1 && mbg.resource_name == "MENU_BACK1");
+    menu_bg_load(renderer, mbg, 25);
+    assert(mbg.bg_index == 13 && mbg.resource_name == "MENU_BACK13");
+    menu_bg_free(renderer, mbg);
+    assert(mbg.texture == nullptr && mbg.bg_index == 0 && mbg.resource_name.empty());
+
+    // 7. lf2_pump_one_event (0x0043d230)
+    while (lf2_pump_one_event(nullptr)) {}
+    SDL_Event pushed{};
+    pushed.type = SDL_USEREVENT;
+    pushed.user.code = 777;
+    assert(SDL_PushEvent(&pushed) == 1);
+    SDL_Event popped{};
+    assert(lf2_pump_one_event(&popped) == true);
+    assert(popped.type == SDL_USEREVENT && popped.user.code == 777);
+    assert(lf2_pump_one_event(&popped) == false);
+
+    // 8. loading_progress_tick (0x004242e0)
+    loading_progress_state_t lp{};
+    lp.mouse_x = 900;
+    lp.mouse_y = 600;
+    assert(loading_progress_tick(lp, &renderer, "Loading...", 1000, false) == false);
+    assert(lp.last_wait_ms == 5);
+    assert(loading_progress_tick(lp, &renderer, "Loading...", 1034, false) == true);
+    assert(lp.last_tick_ms == 1033 && lp.pulse_phase == 1 && lp.last_text_color == 0xff6464u);
+    assert(lp.clamped_cursor_x == 0x307 && lp.clamped_cursor_y == 0x217);
+
+    // Lag clamp (>100ms): base snaps to 1500 - 100 = 1400, then +33 -> 1433
+    assert(loading_progress_tick(lp, &renderer, "Loading...", 1500, false) == true);
+    assert(lp.last_tick_ms == 1433 && lp.pulse_phase == 2 && lp.last_text_color == 0xffb4b4u);
+    loading_progress_tick(lp, nullptr, "Loading...", 1534, false); // phase 3
+    loading_progress_tick(lp, nullptr, "Loading...", 1568, false); // phase 4
+    loading_progress_tick(lp, nullptr, "Loading...", 1602, false); // phase 5 -> white
+    assert(lp.pulse_phase == 5 && lp.last_text_color == 0xffffffu);
+
+    renderer.clear_textures();
+    disp.destroy_window();
+    SDL_Quit();
+
+    // 9. charmenu_flow card geometry & scene execution (0x00429730)
+    int32_t cx = 0, cy = 0;
+    app_t::get_charmenu_card_pos(0, cx, cy);
+    assert(cx == 147 && cy == 94);
+    app_t::get_charmenu_card_pos(7, cx, cy);
+    assert(cx == 606 && cy == 306);
+    std::string rpath = app_t::format_charmenu_replay_path(0, 0);
+    assert(rpath.find("recording\\") == 0 && rpath.find("_VS.lfr") != std::string::npos);
+
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+    app.change_scene(scene_t::CHAR_SELECT);
+    app.render();
+    app.shutdown();
+
+    std::cout << "    Replay HUD, select/border rect, menu BG, loading pacer & charmenu verified 100%!" << std::endl;
+}
+
+int main(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
     std::cout << "=== Little Fighter 2 Stage Mode & Menu Management Tests ===" << std::endl;
     test_battle_setup_characters();
     test_stage_parser_and_progression();
     test_authentic_stage_dat_loading();
     test_stage_dat_loader_binary_parity();
+    test_hud_overlays_loading_and_charmenu();
     std::cout << "[SUCCESS] All Stage Mode & Menu Management tests passed with 100% precision!" << std::endl;
     return 0;
 }

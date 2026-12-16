@@ -82,6 +82,7 @@ public:
     // Initialize tournament bracket (8 or 16 slots, 1on1 or 2on2)
     void init(tournament_match_type_t match_type = tournament_match_type_t::MATCH_1ON1,
               uint32_t contestant_count = 8);
+    void init_2on2(uint32_t contestant_count = 8);
 
     // Contestant configuration
     void set_contestant(uint32_t slot, int32_t char_id, tournament_controller_t controller, bool is_boss = false, const std::string& name = "");

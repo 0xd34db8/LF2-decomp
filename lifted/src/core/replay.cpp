@@ -1,5 +1,7 @@
 #include "replay.h"
 #include "core/global.h"
+#include "core/file.h"
+#include "core/random.h"
 #include <fstream>
 #include <sstream>
 #include <ctime>
@@ -590,6 +592,105 @@ void replay_player_t::close() {
     m_frames.clear();
     replay_free_buffer_slot(m_raw_block);
     m_current_frame = 0;
+}
+
+// VERIFIED: LF2 0x0043d2c0
+bool replay_pack_initial_state(std::vector<uint8_t>& out_block, const replay_initial_state_t& state) {
+    replay_free_buffer_slot(out_block);
+    out_block.assign(AUTHENTIC_LFR_BLOCK_SIZE, 0);
+
+    uint8_t* buf = out_block.data();
+    auto write_i32 = [&](size_t byte_off, int32_t val) {
+        std::memcpy(buf + byte_off, &val, sizeof(int32_t));
+    };
+
+    write_i32(0 * 4, state.difficulty);
+    write_i32(1 * 4, state.stage_number);
+    write_i32(2 * 4, state.unlock_chars);
+    write_i32(3 * 4, state.unlock_fkeys);
+    write_i32(0x52 * 4, state.game_mode);
+
+    // 8 player names (+0x14C = 8 * 11 bytes)
+    for (int slot = 0; slot < 8; ++slot) {
+        const size_t offset = static_cast<size_t>(slot) * 0x0b;
+        const std::string& name = state.player_names[slot];
+        char* dst = reinterpret_cast<char*>(buf + 0x14c + offset);
+        size_t k = 0;
+        while (k < 10 && k < name.size()) {
+            dst[k] = name[k];
+            ++k;
+        }
+        dst[k] = '\0';
+    }
+
+    // Profile Author, Info & Password/Header strings (+0x630BC0, +0x630C24, +0x630DB4)
+    auto copy_cstr = [&](size_t dst_off, const std::string& s, size_t max_chars) {
+        const size_t n = std::min(s.size(), max_chars - 1);
+        if (n > 0) {
+            std::memcpy(buf + dst_off, s.data(), n);
+        }
+        buf[dst_off + n] = '\0';
+    };
+    copy_cstr(0x630bc0, state.author_name, 100);
+    copy_cstr(0x630c24, state.info_text, 400);
+    copy_cstr(0x630db4, state.password_header, 100);
+
+    write_i32(0x69 * 4, state.bg_id);
+
+    // Pack initial 18 entity slots (+0x1A8 .. +0x54F)
+    if (state.is_object_exists != nullptr && state.objects != nullptr) {
+        for (int slot = 0; slot < 18; ++slot) {
+            const size_t base_off = 0x238 + static_cast<size_t>(slot) * 4;
+            object_t* obj = state.objects[slot];
+            write_i32(base_off, static_cast<int32_t>(state.is_object_exists[slot]));
+            if (!obj) continue;
+
+            write_i32(base_off - 0x90, static_cast<int32_t>(obj->team));
+            write_i32(base_off - 0x48, obj->file ? static_cast<int32_t>(obj->file->id) : 0);
+            write_i32(base_off + 0x48, static_cast<int32_t>(obj->blink_time));
+            write_i32(base_off + 0x90, obj->x);
+            write_i32(base_off + 0xd8, obj->y);
+            write_i32(base_off + 0x120, obj->z);
+            write_i32(base_off + 0x168, obj->mp);
+            write_i32(base_off + 0x1b0, static_cast<int32_t>(obj->owner));
+            write_i32(base_off + 0x1f8, obj->max_hp);
+            write_i32(base_off + 0x240, obj->transformed_to_id);
+            write_i32(base_off + 0x288, obj->player_index);
+            write_i32(base_off + 0x2d0, obj->armor_multiplier);
+        }
+    }
+
+    // Current BGM path (+0x550)
+    copy_cstr(0x550, state.bgm_path, 260);
+
+    write_i32(0x1d1 * 4, state.data_crc);
+    write_i32(0x1d2 * 4, state.version_code);
+
+    // Pack 4x22 battle troop tables (+0x74C..+0x8AB)
+    for (int k = 0; k < 22; ++k) {
+        write_i32((0x1d3 + k) * 4, state.troop_active[k]);
+        write_i32((0x1e9 + k) * 4, state.troop_max[k]);
+        write_i32((0x1ff + k) * 4, state.troop_reserve[k]);
+        write_i32((0x215 + k) * 4, state.troop_cap[k]);
+    }
+
+    // PRNG index (+0x8C4) & 3001-byte table (+0x8C8)
+    write_i32(0x231 * 4, state.prng_index);
+    if (state.prng_table_3001 != nullptr) {
+        std::memcpy(buf + 0x8c8, state.prng_table_3001, 3001);
+    } else if (const uint8_t* tbl = lf2_random_active_table()) {
+        buf[0x8c8] = 0;
+        std::memcpy(buf + 0x8c9, tbl, 3000);
+    }
+
+    // Stage random fighters (+0x1488..+0x14B4)
+    for (int k = 0; k < 10; ++k) {
+        write_i32((0x522 + k) * 4, state.stage_random_fighters[k]);
+    }
+    write_i32(0x52c * 4, state.stage_random_extra);
+    write_i32(0x52d * 4, state.stage_seed);
+
+    return true;
 }
 
 } // namespace lf2
