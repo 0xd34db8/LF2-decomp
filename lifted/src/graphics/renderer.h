@@ -12,6 +12,31 @@
 
 namespace lf2 {
 
+struct global_t;
+
+// Computed screen layout & blood-point metadata for draw_character (0x0040de30)
+struct entity_draw_layout_t {
+    bool    valid{false};
+    int32_t screen_x{0};
+    int32_t screen_y{0};
+    int32_t pic_offset{0};
+    bool    clamped_9997{false};
+    bool    draw_blood{false};
+    int32_t blood_x{0};
+    int32_t blood_y{0};
+};
+
+// Computed geometry & bar widths for one of the 8 top HUD panels (0x0041ae60)
+struct hud_panel_metrics_t {
+    int32_t panel_x{0};
+    int32_t panel_y{0};
+    int32_t obj_idx{-1};
+    int32_t dark_hp_w{0};
+    int32_t hp_w{0};
+    bool    blink_heal{false};
+    int32_t mp_w{0};
+};
+
 // Authentic software clipping routine decompiled from 0x0043ef70
 extern "C" int lf2_clip_rect(int *dst_x1, int *dst_y1, int *dst_x2, int *dst_y2,
                              int *src_x1, int *src_y1, int *src_x2, int *src_y2,
@@ -69,6 +94,7 @@ public:
     bool get_sprite_rect(const file_t* file, uint32_t pic, int& out_sheet_idx, SDL_Rect& out_src_rect) const;
     static int32_t get_frame_width(const file_t* file, int32_t frame_id);
     static int32_t get_frame_height(const file_t* file, int32_t frame_id);
+    static bool get_spark_subrect(int32_t spark_kind, SDL_Rect& out_src, int32_t& out_off_x, int32_t& out_off_y);
 
     // Direct blit with authentic clipping, flipping & opaque subrect blit (0x0043f010, 0x0043f310)
     void draw_sprite(SDL_Texture* tex, const SDL_Rect* src_rect, int32_t dst_x, int32_t dst_y,
@@ -82,9 +108,14 @@ public:
                     uint8_t facing, int32_t camera_x, int32_t camera_y,
                     int32_t pic_offset = 0);
 
-    // Blit an active entity object
+    // Blit an active entity object with shake, state-9997 clamp & blood point (0x0040de30)
+    static entity_draw_layout_t compute_entity_draw_pos(const file_t* file, const object_t* obj,
+                                                        int32_t camera_x, int32_t camera_y,
+                                                        int32_t pic_offset = 0, int32_t shake_dir = 0);
     void draw_character(const file_t* file, const object_t* obj,
-                        int32_t camera_x, int32_t camera_y, int32_t pic_offset = 0);
+                        int32_t camera_x, int32_t camera_y,
+                        int32_t pic_offset = 0, int32_t shake_dir = 0,
+                        SDL_Texture* bars_texture = nullptr);
 
     // Ground shadow blitting at y = 0
     void draw_shadow(SDL_Texture* shadow_texture, int32_t world_x, int32_t world_z,
@@ -98,17 +129,25 @@ public:
                                SDL_Texture* building_tex = nullptr,
                                SDL_Texture* road_tex = nullptr);
 
-    // Primitives: surface clear, solid/bordered rectangles & bitmap text (0x00401250, 0x00401290, 0x00415160)
+    // Primitives: surface clear, solid/bordered rectangles & bitmap text (0x00401250, 0x00401290, 0x00415160, 0x00423940, 0x00423a70)
     void fill_surface(uint32_t rgb24);
     void fill_color_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t rgb24);
     void draw_rect(int32_t x, int32_t y, int32_t w, int32_t h,
                    uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255, bool filled = true);
     void draw_text(const std::string& text, int32_t x, int32_t y,
                    uint8_t r = 255, uint8_t g = 255, uint8_t b = 255, int32_t scale = 1, bool shadow = true);
+    size_t draw_text_box(std::string& text, int32_t x, int32_t y,
+                         int32_t max_cols, int32_t max_rows,
+                         int32_t font_style = 0, bool show_cursor = false);
+    size_t draw_text_shadow(std::string& text, int32_t x, int32_t y,
+                            int32_t max_cols, int32_t max_rows,
+                            int32_t font_style = 1, bool show_cursor = false);
     void draw_text_opaque(const std::string& text, int32_t x, int32_t y,
                           uint32_t bg_bgr, uint32_t fg_bgr, int32_t scale = 1);
 
-    // Authentic HUD status bars & mode/difficulty label (0x0041ae60, 0x0041b130)
+    // Authentic 8-panel top HUD & mode/difficulty label (0x0041ae60, 0x0041b130)
+    static hud_panel_metrics_t compute_hud_panel_metrics(const global_t* world, uint32_t panel, int32_t counter_12 = 0);
+    void draw_hud_panels(const global_t* world, int32_t counter_12 = 0);
     void draw_hud(int32_t player_idx, int32_t hp, int32_t max_hp, int32_t mp, int32_t max_mp,
                   SDL_Texture* face_texture = nullptr);
     static std::string format_hud_status(int32_t game_mode, int32_t stage_num, int32_t difficulty,
