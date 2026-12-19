@@ -154,7 +154,8 @@ bool data_txt_t::load_manifest_assets(const std::string& manifest_path,
                                       std::vector<file_t*>& out_files,
                                       std::vector<background_t>& out_backgrounds,
                                       stage_manager_t* out_stage_mgr,
-                                      const std::string& stage_dat_path) {
+                                      const std::string& stage_dat_path,
+                                      std::function<void(const char*)> progress_cb) {
     int32_t total_crc = 0;
     if (!load_from_file(manifest_path, &total_crc)) {
         return false;
@@ -164,6 +165,9 @@ bool data_txt_t::load_manifest_assets(const std::string& manifest_path,
     out_backgrounds.clear();
 
     for (const auto& obj_entry : m_objects) {
+        if (progress_cb) {
+            progress_cb(obj_entry.file.c_str());
+        }
         auto* f = new file_t();
         if (dat_loader_t::load_file(f, normalize_fs_path(obj_entry.file),
                                     static_cast<uint32_t>(obj_entry.id),
@@ -179,6 +183,7 @@ bool data_txt_t::load_manifest_assets(const std::string& manifest_path,
     for (const auto& bg_entry : m_backgrounds) {
         background_t bg{};
         if (bg.load_from_file(normalize_fs_path(bg_entry.file), &total_crc)) {
+            bg.id = bg_entry.id;
             out_backgrounds.push_back(std::move(bg));
         }
     }

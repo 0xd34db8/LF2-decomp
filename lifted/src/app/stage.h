@@ -37,6 +37,32 @@ struct stage_definition_t {
     std::vector<stage_phase_t> phases;
 };
 
+struct stage_unit_spawn_state_t {
+    int32_t spawned_count = 0;           // param_1[0]
+    int32_t spawned_slots[40] = {};      // param_1[3 + instance_idx]
+    int32_t id = 0;                      // param_1[0x2b]
+    int32_t spawn_x = 500;               // param_1[0x2c] (-1000 = offscreen left/right)
+    int32_t hp = 500;                    // param_1[0x2d]
+    int32_t reserve = 0;                 // param_1[0x2f]
+    int32_t join_hp = 0;                 // param_1[0x30]
+    int32_t join_reserve = 0;            // param_1[0x31]
+    int32_t act = 9;                     // param_1[0x32]
+    int32_t spawn_y = 0;                 // param_1[0x33]
+};
+
+struct stage_spawn_env_t {
+    int32_t difficulty = 0;              // DAT_00450c30 (-1 = CRAZY! 1.5x, 2 = Easy 0.75x)
+    int32_t bg_width = 2400;             // DAT_00450bb4
+    int32_t bg_zmin = 350;               // bg zboundary_min
+    int32_t bg_zmax = 470;               // bg zboundary_max
+    const uint8_t* slot_reserved = nullptr; // optional DAT_004514e0[MAX_OBJECTS]
+};
+
+// 1:1 Lift of 0x00437400: Spawns a stage enemy, random pool unit, or item/weapon
+void reset_spawn_hero_bag();
+int32_t spawn_unit(global_t* world, stage_unit_spawn_state_t& entry, int32_t instance_idx,
+                   const stage_spawn_env_t& env = {});
+
 // Stage mode progression engine: loads authentic stage.dat files and coordinates phase events
 class stage_manager_t {
 public:

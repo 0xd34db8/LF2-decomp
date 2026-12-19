@@ -11,8 +11,10 @@
 #include "background.h"
 #include "entity.h"
 #include "dat_loader.h"
+#include "data/data_txt.h"
 #include "menu.h"
 #include "audio/audio.h"
+#include "app/hud_overlays.h"
 #include "app/stage.h"
 #include "app/battle.h"
 #include "app/survival.h"
@@ -101,13 +103,13 @@ enum class ctrl_action_t : int {
     DEFEND  = 7
 };
 
-// Authentic UI sound buffer indices (offset to 200+ to avoid collision with frame sounds 001..102)
+// Authentic UI sound buffer indices (offset to 700+ above item sounds 0..399 & fixed sounds 600..679)
 enum ui_sound_id_t : uint32_t {
-    SOUND_JOIN   = 200, // data\m_join.wav
-    SOUND_OK     = 201, // data\m_ok.wav
-    SOUND_CANCEL = 202, // data\m_cancel.wav
-    SOUND_PASS   = 203, // data\m_pass.wav
-    SOUND_END    = 204  // data\m_end.wav
+    SOUND_JOIN   = 700, // data\m_join.wav
+    SOUND_OK     = 701, // data\m_ok.wav
+    SOUND_CANCEL = 702, // data\m_cancel.wav
+    SOUND_PASS   = 703, // data\m_pass.wav
+    SOUND_END    = 704  // data\m_end.wav
 };
 
 struct player_control_t {
@@ -207,7 +209,24 @@ public:
     global_t& get_world() { return m_world; }
     const global_t& get_world() const { return m_world; }
     file_t** get_loaded_files() { return m_loaded_files; }
+    file_t* find_loaded_file(uint32_t file_id) const;
     object_t* get_fighters() { return m_fighters; }
+
+    // Master data.txt manifest & arena management (0x004122F0)
+    bool load_game_manifest(const std::string& manifest_path = "data/data.txt",
+                            const std::string& stage_dat_path = "data/stage.dat",
+                            bool drive_progress_ui = false);
+    bool is_manifest_loaded() const { return m_manifest_loaded; }
+    uint32_t get_loaded_file_count() const { return m_loaded_file_count; }
+    const std::vector<background_t>& get_backgrounds() const { return m_backgrounds; }
+    const background_t* find_background(int32_t bg_id) const;
+    const background_t& get_default_arena_bg() const { return m_default_arena_bg; }
+    int32_t get_data_crc() const { return m_data_crc; }
+    stage_manager_t& get_stage_manager() { return m_stage_mgr; }
+    const stage_manager_t& get_stage_manager() const { return m_stage_mgr; }
+    void set_selected_bg_id(int32_t bg_id) { m_selected_bg_id = bg_id; }
+    int32_t get_selected_bg_id() const { return m_selected_bg_id; }
+    void set_slot_config(int idx, bool joined, bool is_human, int roster_idx, uint32_t team);
 
     // Headless Battle Frame Loop & 0x0041BC90 State Accessors (for tests & simulation)
     void step_battle_frame();
@@ -340,6 +359,7 @@ private:
 
     uint32_t        m_loading_timer{0};
     std::string     m_loading_filename{""};
+    loading_progress_state_t m_loading_state{};
 
     bool            m_battle_paused{false};
 
@@ -376,7 +396,8 @@ private:
     int32_t         m_data_crc{0};              // DAT_0044f620
     SyncResult      m_last_net_sync{SyncResult::OK};
 
-    file_t* find_loaded_file(uint32_t file_id) const;
+    void init_default_arena_bg();
+    void free_loaded_files();
     int32_t find_free_dynamic_slot() const;
     void clear_vrest_for_slot(int32_t slot);
     void dispatch_fkey_action(uint8_t fkey_vk, replay_frame_10_t& rec_out);
@@ -395,6 +416,12 @@ private:
     object_t        m_fighters[MAX_OBJECTS];
     file_t*         m_loaded_files[MAX_FILES];
     uint32_t        m_num_fighters{0};
+    data_txt_t      m_manifest;
+    bool            m_manifest_loaded{false};
+    uint32_t        m_loaded_file_count{0};
+    std::vector<background_t> m_backgrounds;
+    background_t    m_default_arena_bg;
+    int32_t         m_selected_bg_id{4}; // Default HK Coliseum (ID 4)
 
     // Volume level (0..1000, step 50) & HUD display timer (0x004028A0)
     int32_t         m_volume_level{1000};

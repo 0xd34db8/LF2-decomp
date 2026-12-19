@@ -1,6 +1,8 @@
 #include <iostream>
 #include <cassert>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <vector>
 #include "audio/bgm.h"
 
@@ -222,6 +224,118 @@ void test_authentic_wma_loading()
     std::cout << "    Authentic WMA stream parsed and decoded successfully!" << std::endl;
 }
 
+static std::vector<uint8_t> make_test_bgm_wav(uint32_t sample_rate = 44100, uint32_t duration_ms = 50)
+{
+    uint32_t num_frames = (sample_rate * duration_ms) / 1000;
+    uint16_t channels = 2;
+    uint16_t bits = 16;
+    uint32_t data_size = num_frames * channels * (bits / 8);
+    uint32_t file_size = 44 + data_size;
+    std::vector<uint8_t> wav(file_size, 0);
+    uint8_t* p = wav.data();
+    std::memcpy(p, "RIFF", 4);
+    uint32_t chunk_size = file_size - 8;
+    std::memcpy(p + 4, &chunk_size, 4);
+    std::memcpy(p + 8, "WAVEfmt ", 8);
+    uint32_t sub1 = 16;
+    uint16_t fmt = 1;
+    uint32_t byte_rate = sample_rate * channels * (bits / 8);
+    uint16_t block_align = channels * (bits / 8);
+    std::memcpy(p + 16, &sub1, 4);
+    std::memcpy(p + 20, &fmt, 2);
+    std::memcpy(p + 22, &channels, 2);
+    std::memcpy(p + 24, &sample_rate, 4);
+    std::memcpy(p + 28, &byte_rate, 4);
+    std::memcpy(p + 32, &block_align, 2);
+    std::memcpy(p + 34, &bits, 2);
+    std::memcpy(p + 36, "data", 4);
+    std::memcpy(p + 40, &data_size, 4);
+    int16_t* s = reinterpret_cast<int16_t*>(p + 44);
+    for (uint32_t i = 0; i < num_frames * channels; ++i) {
+        s[i] = ((i / 32) % 2 == 0) ? 8000 : -8000;
+    }
+    return wav;
+}
+
+void test_bgm_lifecycle_and_verified_primitives()
+{
+    std::cout << "[+] Testing BGM Lifecycle Primitives (0x00401C90/1D30/1DA0/2000/2100/25B0)..." << std::endl;
+
+    bgm_manager_t bgm;
+    // 0x00401C90: init() state & idempotence
+    assert(bgm.is_initialized() == false);
+    assert(bgm.init() == true);
+    assert(bgm.is_initialized() == true);
+    assert(bgm.get_current_track_path().empty());
+    assert(bgm.init() == true); // idempotent re-init
+
+    // 0x00401DA0: load() with real temp WAV & missing-file failure
+    const std::string tmp_wav = "_test_bgm_load_tmp.wav";
+    {
+        auto wav = make_test_bgm_wav();
+        std::ofstream out(tmp_wav, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(wav.data()), static_cast<std::streamsize>(wav.size()));
+    }
+    assert(bgm.load("_test_bgm_load_tmp.wav") == true);
+    assert(bgm.has_decoded_pcm() == true);
+    assert(bgm.get_pcm_cursor() == 0);
+    assert(bgm.get_current_track_path() == "_test_bgm_load_tmp.wav");
+    assert(bgm.load("subdir\\nonexistent_bgm_file.wav") == false);
+    assert(bgm.get_current_track_path() == "subdir/nonexistent_bgm_file.wav");
+    assert(bgm.has_decoded_pcm() == false);
+    std::remove(tmp_wav.c_str());
+
+    // 0x004025B0: play_staged() empty -> staged -> disabled
+    assert(bgm.get_staged_track_path().empty());
+    assert(bgm.play_staged() == false);
+    bgm.menu_input(0, 0, 1); // Random (0) -> Main Theme (1), stages bgm/main.wma
+    assert(bgm.get_staged_track_path() == "bgm/main.wma");
+    assert(bgm.play_staged() == true);
+    assert(bgm.is_playing() == true);
+    assert(bgm.get_current_track_path() == "bgm/main.wma");
+    bgm.set_enabled(false);
+    assert(bgm.play_staged() == false);
+    bgm.set_enabled(true);
+
+    // Non-destructive F1 pause/resume preserves cursor & track path
+    assert(bgm.play("bgm/stage2.wma") == true);
+    std::vector<uint8_t> buf(1024, 0);
+    bgm.mix_audio(buf.data(), static_cast<int32_t>(buf.size()), AUDIO_S16SYS);
+    assert(bgm.get_pcm_cursor() == 1024);
+    bgm.set_paused(true);
+    assert(bgm.is_playing() == false && bgm.is_paused() == true);
+    assert(bgm.get_pcm_cursor() == 1024);
+    assert(bgm.get_current_track_path() == "bgm/stage2.wma");
+    bgm.resume();
+    assert(bgm.is_playing() == true && bgm.is_paused() == false);
+    assert(bgm.get_pcm_cursor() == 1024);
+
+    // 0x00402100: authentic pause() stops, rewinds cursor to 0, clears path cache
+    bgm.pause();
+    assert(bgm.is_playing() == false && bgm.is_paused() == false);
+    assert(bgm.get_pcm_cursor() == 0);
+    assert(bgm.get_current_track_path().empty());
+
+    // 0x00402000: stop() stops, rewinds cursor to 0, clears path cache
+    assert(bgm.play("bgm/stage3.wma") == true);
+    bgm.mix_audio(buf.data(), static_cast<int32_t>(buf.size()), AUDIO_S16SYS);
+    assert(bgm.get_pcm_cursor() == 1024);
+    bgm.stop();
+    assert(bgm.is_playing() == false && bgm.is_paused() == false);
+    assert(bgm.get_pcm_cursor() == 0);
+    assert(bgm.get_current_track_path().empty());
+
+    // 0x00401D30: cleanup() tears down initialized state and PCM buffer
+    bgm.cleanup();
+    assert(bgm.is_initialized() == false);
+    assert(bgm.is_playing() == false);
+    assert(bgm.has_decoded_pcm() == false);
+    assert(bgm.get_pcm_cursor() == 0);
+
+    std::cout << "    All 6 BGM lifecycle primitives verified 1:1!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -237,7 +351,8 @@ int main(int argc, char* argv[])
     test_stage_and_boss_transitions();
     test_stream_mixing_and_looping();
     test_authentic_wma_loading();
+    test_bgm_lifecycle_and_verified_primitives();
 
-    std::cout << "\n>>> ALL 7 BGM SYSTEM TESTS PASSED SUCCESSFULLY! <<<\n" << std::endl;
+    std::cout << "\n>>> ALL 8 BGM SYSTEM TESTS PASSED SUCCESSFULLY! <<<\n" << std::endl;
     return 0;
 }

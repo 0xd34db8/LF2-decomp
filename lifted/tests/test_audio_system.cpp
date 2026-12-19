@@ -1,8 +1,13 @@
 #include <iostream>
 #include <cassert>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <memory>
 #include <vector>
 #include "audio/audio.h"
+#include "app/app.h"
+#include "data/dat_loader.h"
 
 using namespace lf2;
 
@@ -190,6 +195,72 @@ void test_spatial_sound_queue_and_flush()
     std::cout << "    18-path fixed sound bank and spatial pan/attenuation flush verified!" << std::endl;
 }
 
+void test_dat_sound_slot_and_battle_frame_sound_wiring()
+{
+    std::cout << "[+] Testing .dat Sound Slot Cache & Battle Frame Sound Wiring..." << std::endl;
+    const std::string tmp_wav = "_test_fx0.wav"; // <= 19 chars for 20-byte DAT_00455638 stride
+    {
+        auto wav = generate_test_wav(22050, 50);
+        std::ofstream out(tmp_wav, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(wav.data()), static_cast<std::streamsize>(wav.size()));
+    }
+
+    dat_loader_t::reset_sound_cache();
+    audio_system_t& audio = get_audio_system();
+    audio.cleanup();
+    assert(audio.init());
+    audio.set_master_volume(SDL_MIX_MAXVOLUME);
+
+    const std::string dat_text =
+        "<bmp_begin>\n"
+        "name: SndFighter\n"
+        "<bmp_end>\n"
+        "<frame> 0 idle\n"
+        "  pic: 0 state: 0 wait: 0 next: 1\n"
+        "<frame_end>\n"
+        "<frame> 1 strike\n"
+        "  pic: 1 state: 3 wait: 5 next: 0 sound: " + tmp_wav + "\n"
+        "<frame_end>\n";
+
+    auto fighter_file = std::make_unique<file_t>();
+    assert(dat_loader_t::parse_content(fighter_file.get(), dat_text, 11, TYPE_CHARACTER));
+    assert(fighter_file->frames[1].sound_id == 0);
+    assert(dat_loader_t::get_sound_cache_count() == 1);
+    assert(std::string(dat_loader_t::get_cached_sound_path(0)) == tmp_wav);
+    assert(audio.get_loaded_count() == 1);
+
+    auto app = std::make_unique<app_t>();
+    global_t& world = app->get_world();
+    object_t* fighters = app->get_fighters();
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_init(&fighters[i]);
+        world.objects[i] = &fighters[i];
+    }
+    world.files[0] = fighter_file.get();
+    world.is_object_exists[0] = 1;
+    fighters[0].file = fighter_file.get();
+    fighters[0].x = 600;
+    fighters[0].x_position = 600.0;
+    fighters[0].frame_id1 = 0;
+    fighters[0].frame_id2 = 0;
+    fighters[0].wait_counter = 0;
+    app->get_camera().x = 0;
+
+    const uint32_t prev_plays = audio.get_item_play_count(0);
+    app->step_battle_frame();
+    assert(fighters[0].frame_id1 == 1);
+    assert(audio.get_item_play_count(0) == prev_plays + 1);
+    assert(audio.get_last_item_pan(0) == 1500);
+
+    dat_loader_t::free_file_resources(fighter_file.get());
+    dat_loader_t::reset_sound_cache();
+    audio.cleanup();
+    std::remove(tmp_wav.c_str());
+
+    std::cout << "    .dat sound slot cache & battle frame spatial sound trigger verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -200,6 +271,7 @@ int main(int argc, char* argv[])
     test_frame_sound_integration();
     test_volume_and_mute();
     test_spatial_sound_queue_and_flush();
+    test_dat_sound_slot_and_battle_frame_sound_wiring();
     std::cout << "[SUCCESS] All Audio Pipeline tests passed with 100% precision!" << std::endl;
     return 0;
 }

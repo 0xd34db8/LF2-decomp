@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -50,7 +51,8 @@ public:
                               std::vector<file_t*>& out_files,
                               std::vector<background_t>& out_backgrounds,
                               stage_manager_t* out_stage_mgr = nullptr,
-                              const std::string& stage_dat_path = "data/stage.dat");
+                              const std::string& stage_dat_path = "data/stage.dat",
+                              std::function<void(const char*)> progress_cb = nullptr);
 
     const std::vector<object_entry_t>& get_objects() const { return m_objects; }
     const std::vector<background_entry_t>& get_backgrounds() const { return m_backgrounds; }

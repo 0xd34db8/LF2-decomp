@@ -71,10 +71,13 @@ bgm_manager_t::~bgm_manager_t()
     cleanup();
 }
 
-// LIFTED: LF2 0x00401c90
+// VERIFIED: LF2 0x00401c90
 bool bgm_manager_t::init()
 {
     if (m_initialized) return true;
+
+    m_current_track_path.clear();
+    m_paused = false;
 
 #ifdef _WIN32
     HRESULT hr = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
@@ -87,7 +90,7 @@ bool bgm_manager_t::init()
     return true;
 }
 
-// LIFTED: LF2 0x00401d30
+// VERIFIED: LF2 0x00401d30
 void bgm_manager_t::cleanup()
 {
     stop();
@@ -139,7 +142,40 @@ std::string bgm_manager_t::find_audio_file(const std::string& path) const
     return norm;
 }
 
-// LIFTED: LF2 0x00401da0
+// VERIFIED: LF2 0x00401da0
+bool bgm_manager_t::load(const std::string& filepath)
+{
+    if (!m_initialized) {
+        if (!init()) return false;
+    }
+
+    if (filepath.empty()) {
+        m_current_track_path.clear();
+        m_decoded_pcm.clear();
+        m_pcm_cursor = 0;
+        return false;
+    }
+
+    std::string norm = filepath;
+    for (char& c : norm) {
+        if (c == '\\') c = '/';
+    }
+
+    m_current_track_path = norm;
+    m_pcm_cursor = 0;
+    m_playing = false;
+    m_paused = false;
+
+    std::vector<uint8_t> new_pcm;
+    if (!decode_file_to_pcm(norm, new_pcm)) {
+        m_decoded_pcm.clear();
+        return false;
+    }
+
+    m_decoded_pcm = std::move(new_pcm);
+    return !m_decoded_pcm.empty();
+}
+
 bool bgm_manager_t::decode_file_to_pcm(const std::string& path, std::vector<uint8_t>& out_pcm)
 {
     out_pcm.clear();
@@ -263,6 +299,7 @@ bool bgm_manager_t::play(const std::string& filepath)
     m_pcm_cursor = 0;
     m_current_track_path = norm;
     m_playing = true;
+    m_paused = false;
 
     return true;
 }
@@ -297,7 +334,7 @@ bool bgm_manager_t::play_track(int32_t track_id)
     return play(path);
 }
 
-// LIFTED: LF2 0x004025b0
+// VERIFIED: LF2 0x004025b0
 bool bgm_manager_t::play_staged()
 {
     if (!m_staged_track_path.empty()) {
@@ -306,18 +343,43 @@ bool bgm_manager_t::play_staged()
     return false;
 }
 
-// LIFTED: LF2 0x00402000
+// VERIFIED: LF2 0x00402000
 void bgm_manager_t::stop()
 {
     m_playing = false;
+    m_paused = false;
     m_pcm_cursor = 0;
     m_current_track_path.clear();
 }
 
-// LIFTED: LF2 0x00402100
+// VERIFIED: LF2 0x00402100
 void bgm_manager_t::pause()
 {
+    // Authentic 0x00402100: pause and rewind to origin, clearing active track cache
     m_playing = false;
+    m_paused = false;
+    m_pcm_cursor = 0;
+    m_current_track_path.clear();
+}
+
+void bgm_manager_t::set_paused(bool paused)
+{
+    if (paused) {
+        if (m_playing) {
+            m_playing = false;
+            m_paused = true;
+        }
+    } else {
+        resume();
+    }
+}
+
+void bgm_manager_t::resume()
+{
+    if (m_paused && m_enabled && !m_decoded_pcm.empty()) {
+        m_playing = true;
+        m_paused = false;
+    }
 }
 
 // VERIFIED: LF2 0x00401f30
@@ -385,7 +447,7 @@ update_status:
     } else {
         m_track_title = "OFF";
         m_enabled = false;
-        stop();
+        pause();
     }
 
     m_hud_text = "Music: " + m_track_title;

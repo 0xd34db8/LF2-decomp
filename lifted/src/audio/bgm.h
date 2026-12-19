@@ -31,13 +31,20 @@ public:
 
     bool init();
     void cleanup();
+    bool is_initialized() const { return m_initialized; }
 
-    // Playback control matching 0x00402020 / 0x00402000 / 0x00402100
+    // Playback control matching 0x00401DA0 / 0x00402020 / 0x00402000 / 0x00402100
+    bool load(const std::string& filepath);
     bool play(const std::string& filepath);
     bool play_track(int32_t track_id);
     bool play_staged();
     void stop();
     void pause();
+    void set_paused(bool paused);
+    void resume();
+    bool is_paused() const { return m_paused; }
+    size_t get_pcm_cursor() const { return m_pcm_cursor; }
+    bool has_decoded_pcm() const { return !m_decoded_pcm.empty(); }
 
     // Volume & Configuration matching 0x00401F30
     void set_volume(int32_t vol); // 0..100
@@ -80,6 +87,7 @@ private:
     bool m_initialized = false;
     bool m_enabled = true;
     bool m_playing = false;
+    bool m_paused = false;
     bool m_looping = true;
     int32_t m_volume = DEFAULT_VOLUME;
     int32_t m_track_id = BGM_TRACK_RANDOM;

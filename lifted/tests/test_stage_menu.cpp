@@ -4,11 +4,14 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <memory>
+#include <set>
 #include <SDL.h>
 #include "app/app.h"
 #include "app/hud_overlays.h"
 #include "app/menu.h"
 #include "app/stage.h"
+#include "audio/bgm.h"
 #include "core/ad_stubs.h"
 #include "data/cipher.h"
 #include "gameplay/entity.h"
@@ -402,6 +405,247 @@ void test_hud_overlays_loading_and_charmenu()
     std::cout << "    Replay HUD, select/border rect, menu BG, loading pacer & charmenu verified 100%!" << std::endl;
 }
 
+void test_spawn_unit_parity()
+{
+    std::cout << "[+] Testing 1:1 spawn_unit Parity (0x00437400)..." << std::endl;
+    reset_spawn_hero_bag();
+
+    global_t world{};
+    std::vector<std::unique_ptr<object_t>> pool;
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        pool.push_back(std::make_unique<object_t>());
+        world.objects[i] = pool.back().get();
+    }
+
+    std::vector<std::unique_ptr<file_t>> files;
+    auto make_file = [&](uint32_t id, uint32_t type, int32_t whp = 100) -> file_t* {
+        files.push_back(std::make_unique<file_t>());
+        file_t* f = files.back().get();
+        std::memset(f, 0, sizeof(file_t));
+        f->id = id;
+        f->type = type;
+        f->weapon_hp = whp;
+        return f;
+    };
+
+    const uint32_t hero_ids[10] = { 1, 2, 4, 5, 6, 11, 9, 10, 8, 7 };
+    uint32_t fidx = 0;
+    for (uint32_t hid : hero_ids) {
+        world.files[fidx++] = make_file(hid, TYPE_CHARACTER);
+    }
+    world.files[fidx++] = make_file(BANDIT_DAT, TYPE_CHARACTER);
+    world.files[fidx++] = make_file(HUNTER_DAT, TYPE_CHARACTER);
+    world.files[fidx++] = make_file(MARK_DAT, TYPE_CHARACTER);
+    world.files[fidx++] = make_file(CRIMINAL_DAT, TYPE_CRIMINAL);
+    world.files[fidx++] = make_file(MILK_DAT, TYPE_DRINK, 50);
+
+    // 1. Slot allocation & reservation skip
+    uint8_t reserved[MAX_OBJECTS]{};
+    reserved[20] = 1;
+    stage_spawn_env_t env{};
+    env.difficulty = 0;
+    env.bg_width = 2000;
+    env.bg_zmin = 350;
+    env.bg_zmax = 470;
+    env.slot_reserved = reserved;
+
+    stage_unit_spawn_state_t st{};
+    st.id = BANDIT_DAT;
+    st.hp = 200;
+    st.spawn_x = 500;
+    st.act = 12;
+    st.spawn_y = -15;
+    int32_t s_bandit = spawn_unit(&world, st, 0, env);
+    assert(s_bandit == 21);
+    assert(st.spawned_slots[0] == 21 && st.spawned_count == 1);
+    assert(world.objects[21]->hp == 200 && world.objects[21]->team == 5);
+    assert(world.objects[21]->blink_time == 20 && world.objects[21]->frame_id1 == 12);
+    assert(world.objects[21]->y == -15);
+    assert(world.objects[21]->x >= 500 && world.objects[21]->x < 800);
+    assert(world.objects[21]->z >= 350 && world.objects[21]->z < 470);
+    assert(world.objects[21]->facing == ((env.bg_width - 794 < world.objects[21]->x) ? FACING_LEFT : FACING_RIGHT));
+
+    // 2. Difficulty scaling: CRAZY! (-1 -> 1.5x), Easy (2 -> 0.75x), Criminal (300) exempt
+    env.difficulty = -1;
+    st.id = BANDIT_DAT;
+    st.hp = 200;
+    int32_t s_crazy = spawn_unit(&world, st, 1, env);
+    assert(s_crazy >= 20 && world.objects[s_crazy]->hp == 300);
+
+    env.difficulty = 2;
+    int32_t s_easy = spawn_unit(&world, st, 2, env);
+    assert(s_easy >= 20 && world.objects[s_easy]->hp == 150);
+
+    st.id = CRIMINAL_DAT;
+    st.hp = 200;
+    int32_t s_crim = spawn_unit(&world, st, 3, env);
+    assert(s_crim >= 20 && world.objects[s_crim]->hp == 200 && world.objects[s_crim]->team == 5);
+
+    // 3. Milk (122) spawns as item at y = -300, team = 0, hp forced to 200
+    env.difficulty = 0;
+    st.id = MILK_DAT;
+    st.hp = 500;
+    st.spawn_x = -1000;
+    int32_t s_milk = spawn_unit(&world, st, 4, env);
+    assert(s_milk >= 20);
+    assert(world.objects[s_milk]->hp == 200 && world.objects[s_milk]->team == 0);
+    assert(world.objects[s_milk]->blink_time == 0 && world.objects[s_milk]->y == -300);
+    assert(world.objects[s_milk]->x <= -150 || world.objects[s_milk]->x >= env.bg_width + 150);
+
+    // 4. Random hero bag (id == 1000): 10 unique heroes across 10 draws
+    st.id = 1000;
+    st.hp = 500;
+    st.spawn_x = 100;
+    std::set<uint32_t> drawn_heroes;
+    for (int k = 0; k < 10; ++k) {
+        int32_t sh = spawn_unit(&world, st, k, env);
+        assert(sh >= 20);
+        drawn_heroes.insert(world.objects[sh]->file->id);
+    }
+    assert(drawn_heroes.size() == 10);
+
+    // 5. Pools 3000 (Bandit/Hunter) and 3001 (Mark 4x HP or Bandit/Hunter)
+    st.id = 3000;
+    st.hp = 100;
+    for (int k = 0; k < 8; ++k) {
+        int32_t sr = spawn_unit(&world, st, k, env);
+        assert(sr >= 20);
+        uint32_t rid = world.objects[sr]->file->id;
+        assert(rid == BANDIT_DAT || rid == HUNTER_DAT);
+    }
+    st.id = 3001;
+    for (int k = 0; k < 12; ++k) {
+        int32_t sr = spawn_unit(&world, st, k, env);
+        assert(sr >= 20);
+        uint32_t rid = world.objects[sr]->file->id;
+        if (rid == MARK_DAT) {
+            assert(world.objects[sr]->hp == 400);
+        } else {
+            assert(rid == BANDIT_DAT || rid == HUNTER_DAT);
+            assert(world.objects[sr]->hp == 100);
+        }
+    }
+
+    // 6. Full world returns -1
+    std::memset(world.is_object_exists, 1, sizeof(world.is_object_exists));
+    assert(spawn_unit(&world, st, 0, env) == -1);
+    assert(st.spawned_slots[0] == -1);
+
+    std::cout << "    0x00437400 spawn_unit pools, scaling, offscreen X, milk & full-world verified!" << std::endl;
+}
+
+void test_app_manifest_and_bgm_wiring()
+{
+    std::cout << "[+] Testing app_t Manifest Pipeline, Arena 99 & BGM Wiring..." << std::endl;
+
+    const std::string tmp_davis = "_tmp_mf_davis.dat";
+    const std::string tmp_ball  = "_tmp_mf_ball.dat";
+    const std::string tmp_stick = "_tmp_mf_stick.dat";
+    const std::string tmp_etc   = "_tmp_mf_etc.dat";
+    const std::string tmp_bw    = "_tmp_mf_bw.dat";
+    const std::string tmp_bg    = "_tmp_mf_bg.dat";
+    const std::string tmp_stg   = "_tmp_mf_stage.dat";
+    const std::string tmp_data  = "_tmp_mf_data.txt";
+
+    auto write_enc = [](const std::string& path, const std::string& plain) {
+        auto enc = cipher_t::encrypt(plain);
+        std::ofstream out(path, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+
+    write_enc(tmp_davis, "<bmp_begin>\nname: Davis\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_ball,  "<bmp_begin>\nname: Ball\n<bmp_end>\n<frame> 0 fly\n pic: 0 state: 3000 wait: 2 next: 0\n<frame_end>\n");
+    write_enc(tmp_stick, "<bmp_begin>\nname: Stick\nweapon_hp: 100\n<bmp_end>\n<frame> 0 idle\n pic: 0 state: 1000 wait: 2 next: 0\n<frame_end>\n");
+    write_enc(tmp_etc,   "<bmp_begin>\nname: Etc\n<bmp_end>\n<frame> 0 idle\n pic: 0 state: 0 wait: 2 next: 0\n<frame_end>\n");
+    write_enc(tmp_bw,    "<bmp_begin>\nname: Broken\n<bmp_end>\n<frame> 0 idle\n pic: 0 state: 0 wait: 2 next: 0\n<frame_end>\n");
+    write_enc(tmp_bg,    "name: TestHKC\nwidth: 1600 zboundary: 320 480\nlayer:\n bg\\test.bmp\n width: 800 x: 0 y: 0\nlayer_end\n");
+    write_enc(tmp_stg,   "<stage>\nid: 1\n<phase>\nbound: 800\nmusic: bgm\\stage1.wma\nid: 11 times: 1\n<phase_end>\n<stage_end>\n");
+
+    {
+        std::ofstream mf(tmp_data);
+        mf << "<object>\n"
+           << "id: 11 type: 0 file: " << tmp_davis << "\n"
+           << "id: 207 type: 3 file: " << tmp_ball << "\n"
+           << "id: 100 type: 1 file: " << tmp_stick << "\n"
+           << "id: 998 type: 5 file: " << tmp_etc << "\n"
+           << "id: 999 type: 5 file: " << tmp_bw << "\n"
+           << "<object_end>\n"
+           << "<background>\n"
+           << "id: 4 file: " << tmp_bg << "\n"
+           << "<background_end>\n";
+    }
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    // Menu scene starts main BGM
+    assert(get_bgm_manager().is_initialized());
+    assert(get_bgm_manager().is_playing());
+    assert(get_bgm_manager().get_current_track_path() == "bgm/main.wma");
+
+    // Load manifest & verify all object IDs, arenas, Arena 99, stage.dat, CRC
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+    assert(app.is_manifest_loaded());
+    assert(app.get_loaded_file_count() == 5);
+    assert(app.find_loaded_file(DAVIS_DAT) != nullptr);
+    assert(app.find_loaded_file(DAVIS_BALL_DAT) != nullptr);
+    assert(app.find_loaded_file(STICK_DAT) != nullptr);
+    assert(app.find_loaded_file(ETC_DAT) != nullptr);
+    assert(app.find_loaded_file(BROKEN_WEAPON_DAT) != nullptr);
+    assert(app.find_background(4) != nullptr && app.find_background(4)->name == "TestHKC");
+    assert(app.find_background(99) != nullptr && app.find_background(99)->name == "Lee On Road");
+    assert(app.get_data_crc() != 0);
+    assert(app.get_stage_manager().get_stage_count() == 1);
+
+    // Enter Stage 1 via LOADING scene; verify BGM transitions and F1 pause/resume works
+    app.set_selected_mode(MODE_STAGE);
+    app.set_selected_bg_id(4);
+    app.set_slot_config(0, true, true, 1, 1);
+    app.change_scene(scene_t::LOADING);
+    app.update(); // calls start_battle() and switches to BATTLE
+    assert(app.get_scene() == scene_t::BATTLE);
+    assert(app.get_background().name == "TestHKC");
+    assert(get_bgm_manager().get_current_track_path() == "bgm/stage1.wma");
+    assert(get_bgm_manager().is_playing());
+
+    // Phase 0 F1 pause toggles BGM paused state
+    app.set_key_state(VK_LF2_F1, 'd');
+    app.step_battle_frame(); // phase 1
+    app.step_battle_frame(); // phase 0 latches F1 -> pause_req=1, next phase 0 latches pause_state=1
+    app.step_battle_frame(); // phase 1
+    app.step_battle_frame(); // phase 0 -> paused
+    assert(app.is_battle_paused() == true);
+    assert(get_bgm_manager().is_paused() == true);
+    app.set_key_state(VK_LF2_F1, 'd');
+    app.step_battle_frame(); // phase 1
+    app.step_battle_frame(); // phase 0 latches unpause
+    app.step_battle_frame(); // phase 1
+    app.step_battle_frame(); // phase 0 -> running
+    assert(app.is_battle_paused() == false);
+    assert(get_bgm_manager().is_playing() == true);
+
+    // Returning to menu preserves manifest files!
+    app.set_key_state(VK_LF2_ESCAPE, 'd');
+    app.update();
+    assert(app.get_scene() == scene_t::MODE_SELECT);
+    assert(app.is_manifest_loaded() == true);
+    assert(app.find_loaded_file(DAVIS_BALL_DAT) != nullptr);
+
+    app.shutdown();
+    std::remove(tmp_davis.c_str());
+    std::remove(tmp_ball.c_str());
+    std::remove(tmp_stick.c_str());
+    std::remove(tmp_etc.c_str());
+    std::remove(tmp_bw.c_str());
+    std::remove(tmp_bg.c_str());
+    std::remove(tmp_stg.c_str());
+    std::remove(tmp_data.c_str());
+
+    std::cout << "    Manifest loading, Arena 99, stage BGM & F1 pause/resume verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -412,6 +656,8 @@ int main(int argc, char* argv[])
     test_authentic_stage_dat_loading();
     test_stage_dat_loader_binary_parity();
     test_hud_overlays_loading_and_charmenu();
+    test_spawn_unit_parity();
+    test_app_manifest_and_bgm_wiring();
     std::cout << "[SUCCESS] All Stage Mode & Menu Management tests passed with 100% precision!" << std::endl;
     return 0;
 }

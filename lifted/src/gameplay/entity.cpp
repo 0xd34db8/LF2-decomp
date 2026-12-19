@@ -1,7 +1,9 @@
 #include "entity.h"
 #include "audio/audio.h"
+#include "core/joystick.h"
 #include "core/overlap.h"
 #include "core/random.h"
+#include "gameplay/ai.h"
 #include "gameplay/grapple.h"
 #include <cmath>
 #include <cstring>
@@ -2106,6 +2108,151 @@ void slot_latch_local_inputs(global_t* world, const int32_t* slot_types, const u
                     replay_out[replay_idx] = b;
                 }
             }
+        }
+    }
+}
+
+// 1:1 Lift of 0x00419A60: Master per-slot controller / AI input dispatch & loop
+// VERIFIED: LF2 0x00419a60
+void slot_dispatch_inputs_and_ai(global_t* world, int32_t clear_mode,
+                                 const input_dispatch_ctx_t& ctx,
+                                 uint8_t* out_packed)
+{
+    if (!world) return;
+
+    uint8_t* packed_ptr = out_packed;
+    if (!ctx.playback_replay && ctx.slot_types != nullptr) {
+        for (int32_t i = 0; i < 8; ++i) {
+            const int32_t slot_type = ctx.slot_types[i];
+            if (slot_type > 0) {
+                object_t* obj = world->objects[i];
+                if (!obj) {
+                    if (packed_ptr) packed_ptr++;
+                    continue;
+                }
+
+                obj->holding_up     = obj->click_up;
+                obj->holding_down   = obj->click_down;
+                obj->holding_left   = obj->click_left;
+                obj->holding_right  = obj->click_right;
+                obj->holding_attack = obj->click_attack;
+                obj->holding_jump   = obj->click_jump;
+                obj->holding_defend = obj->click_defend;
+
+                if (clear_mode == 0) {
+                    obj->click_up     = 0;
+                    obj->click_down   = 0;
+                    obj->click_left   = 0;
+                    obj->click_right  = 0;
+                    obj->click_attack = 0;
+                    obj->click_jump   = 0;
+                    obj->click_defend = 0;
+
+                    const uint32_t slot_idx = static_cast<uint32_t>(slot_type - 1);
+                    if (slot_idx < 4 && ctx.controls != nullptr) {
+                        const player_key_bindings_t& ctrl = ctx.controls[slot_idx];
+                        const int32_t ctrl_type = ctrl.device;
+                        if (ctrl_type == 0 && ctx.key_states != nullptr) {
+                            const int32_t up_key     = ctrl.keys[1];
+                            const int32_t down_key   = ctrl.keys[2];
+                            const int32_t left_key   = ctrl.keys[3];
+                            const int32_t right_key  = ctrl.keys[4];
+                            const int32_t attack_key = ctrl.keys[5];
+                            const int32_t jump_key   = ctrl.keys[6];
+                            const int32_t defend_key = ctrl.keys[7];
+
+                            if (up_key >= 0 && up_key < 256 && ctx.key_states[up_key] == 'd') {
+                                obj->click_up = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x80;
+                            }
+                            if (down_key >= 0 && down_key < 256 && ctx.key_states[down_key] == 'd') {
+                                obj->click_down = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x40;
+                            }
+                            if (left_key >= 0 && left_key < 256 && ctx.key_states[left_key] == 'd') {
+                                obj->click_left = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x20;
+                            }
+                            if (right_key >= 0 && right_key < 256 && ctx.key_states[right_key] == 'd') {
+                                obj->click_right = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x10;
+                            }
+                            if (attack_key >= 0 && attack_key < 256 && ctx.key_states[attack_key] == 'd') {
+                                obj->click_attack = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x08;
+                            }
+                            if (jump_key >= 0 && jump_key < 256 && ctx.key_states[jump_key] == 'd') {
+                                obj->click_jump = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x04;
+                            }
+                            if (defend_key >= 0 && defend_key < 256 && ctx.key_states[defend_key] == 'd') {
+                                obj->click_defend = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x02;
+                            }
+                        } else if (ctrl_type > 0 && ctrl_type <= JOYSTICK_MAX_SLOTS && ctx.joysticks != nullptr) {
+                            const joystick_slot_t& js = ctx.joysticks[ctrl_type - 1];
+                            const int32_t atk_btn = ctrl.keys[8];
+                            const int32_t jmp_btn = ctrl.keys[9];
+                            const int32_t def_btn = ctrl.keys[10];
+
+                            if (js.up != 0) {
+                                obj->click_up = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x80;
+                            }
+                            if (js.down != 0) {
+                                obj->click_down = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x40;
+                            }
+                            if (js.left != 0) {
+                                obj->click_left = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x20;
+                            }
+                            if (js.right != 0) {
+                                obj->click_right = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x10;
+                            }
+                            if (atk_btn >= 0 && atk_btn < 12 && js.buttons[atk_btn] != 0) {
+                                obj->click_attack = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x08;
+                            }
+                            if (jmp_btn >= 0 && jmp_btn < 12 && js.buttons[jmp_btn] != 0) {
+                                obj->click_jump = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x04;
+                            }
+                            if (def_btn >= 0 && def_btn < 12 && js.buttons[def_btn] != 0) {
+                                obj->click_defend = 1;
+                                if (packed_ptr && ctx.record_replay) *packed_ptr |= 0x02;
+                            }
+                        }
+                    }
+
+                    if (ctx.net_active && ctx.net_local_inputs != nullptr) {
+                        if (obj->click_up != 0)     ctx.net_local_inputs[i] |= 0x80;
+                        if (obj->click_down != 0)   ctx.net_local_inputs[i] |= 0x40;
+                        if (obj->click_left != 0)   ctx.net_local_inputs[i] |= 0x20;
+                        if (obj->click_right != 0)  ctx.net_local_inputs[i] |= 0x10;
+                        if (obj->click_attack != 0) ctx.net_local_inputs[i] |= 0x08;
+                        if (obj->click_jump != 0)   ctx.net_local_inputs[i] |= 0x04;
+                        if (obj->click_defend != 0) ctx.net_local_inputs[i] |= 0x02;
+                    }
+                }
+            }
+            if (packed_ptr) packed_ptr++;
+        }
+    }
+
+    ai_world_params_t default_ai{};
+    const ai_world_params_t& ai_p = (ctx.ai_params != nullptr) ? *ctx.ai_params : default_ai;
+
+    for (uint32_t i = 10; i < MAX_OBJECTS; ++i) {
+        if (world->is_object_exists[i] == 0) continue;
+        object_t* obj = world->objects[i];
+        if (!obj || !obj->file) continue;
+
+        if (obj->file->type == TYPE_CHARACTER) {
+            ai_tick(world, i, ai_p);
+        } else if (obj->frame_id1 < MAX_FRAMES && obj->file->frames[obj->frame_id1].hit_Fa > 0) {
+            object_process_hit_fa(world, static_cast<int32_t>(i));
         }
     }
 }
