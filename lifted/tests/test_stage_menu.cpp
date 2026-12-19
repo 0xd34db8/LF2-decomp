@@ -646,6 +646,114 @@ void test_app_manifest_and_bgm_wiring()
     std::cout << "    Manifest loading, Arena 99, stage BGM & F1 pause/resume verified!" << std::endl;
 }
 
+void test_render_scene_scoreboard_and_recording_notify()
+{
+    std::cout << "[+] Testing render_scene (0x0041a5a0), Scoreboard & recording_notify (0x004028a0)..." << std::endl;
+
+    // 1. Visibility & shadow culling parity (0x0041a5a0)
+    assert(app_t::is_entity_visible(0) == true);
+    assert(app_t::is_entity_visible(1) == true);
+    assert(app_t::is_entity_visible(2) == false);
+    assert(app_t::is_entity_visible(3) == false);
+    assert(app_t::is_entity_visible(-24) == true);
+    assert(app_t::is_entity_visible(-25) == false);
+
+    auto f = std::make_unique<file_t>();
+    std::memset(f.get(), 0, sizeof(file_t));
+    f->id = DAVIS_DAT;
+    f->type = TYPE_CHARACTER;
+    f->frames[0].present = 1;
+    f->frames[0].state = STATE_STANDING;
+    f->frames[0].centerx = 40;
+    f->frames[0].centery = 79;
+
+    object_t o{};
+    o.file = f.get();
+    o.frame_id1 = 0;
+    assert(app_t::is_shadow_visible(&o) == true);
+    o.weapon_type = -1;
+    assert(app_t::is_shadow_visible(&o) == false);
+    o.weapon_type = 0;
+    o.blink_time = -70;
+    assert(app_t::is_shadow_visible(&o) == false);
+    o.blink_time = 0;
+    f->frames[0].state = 3005;
+    assert(app_t::is_shadow_visible(&o) == false);
+    f->frames[0].state = 9997;
+    assert(app_t::is_shadow_visible(&o) == false);
+    f->frames[0].state = STATE_STANDING;
+    f->id = 223;
+    assert(app_t::is_shadow_visible(&o) == false);
+    f->id = DAVIS_DAT;
+
+    // 2. Headless render_battle(): ghost culling, SPARK advance, Arena 99, PAUSE/DEMO/scoreboard/debugger
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+    app.change_scene(scene_t::BATTLE);
+
+    global_t& world = app.get_world();
+    object_t* objs = app.get_fighters();
+    // Ghost slot 0: valid file pointer, but is_object_exists[0] == 0 -> must NOT advance spark or draw
+    world.objects[0] = &objs[0];
+    objs[0].file = f.get();
+    objs[0].spark_count = 1;
+    objs[0].spark_kind[0] = 0;
+    world.is_object_exists[0] = 0;
+
+    // Active slot 1: is_object_exists[1] == 1 -> spark_kind advances 0 -> 1
+    world.objects[1] = &objs[1];
+    objs[1].file = f.get();
+    objs[1].hp = 400; objs[1].dark_hp = 450; objs[1].max_hp = 500; objs[1].mp = 300;
+    objs[1].x = 300; objs[1].z = 380; objs[1].team = 1;
+    objs[1].spark_count = 1;
+    objs[1].spark_kind[0] = 0;
+    objs[1].spark_x[0] = 300;
+    objs[1].spark_y[0] = 340;
+    world.is_object_exists[1] = 1;
+
+    app.set_selected_mode(MODE_DEMO);
+    app.set_round_counter(120); // triggers post-round scoreboard
+    app.render();
+    assert(objs[0].spark_kind[0] == 0); // Ghost slot untouched!
+    assert(objs[1].spark_kind[0] == 1); // Active slot spark advanced!
+
+    // 3. recording_notify (0x004028a0) state machine
+    app.set_key_state(VK_LF2_F11, 'd');
+    app.render_recording_notify();
+    assert(app.get_volume_level() == 950);
+    assert(app.get_volume_display_timer() == 99);
+    assert(app.get_last_notify_text() == "Volume: 95");
+    assert(app.get_last_notify_bgr() == 0x00ff00u);
+    app.set_key_state(VK_LF2_F11, 'u');
+
+    app.trigger_recording_notify(1, "test.lfr");
+    app.render_recording_notify();
+    assert(app.get_last_notify_text() == "Start recording 'test.lfr'...");
+    assert(app.get_last_notify_bgr() == 0xff7800u);
+    assert(app.get_recording_notify_timer() == 1);
+
+    app.trigger_recording_notify(2, "test.lfr");
+    app.render_recording_notify();
+    assert(app.get_last_notify_text() == "Recording file 'test.lfr' saved!");
+    assert(app.get_last_notify_bgr() == 0x00ff00u);
+
+    app.trigger_recording_notify(3, "");
+    app.render_recording_notify();
+    assert(app.get_last_notify_text() == "Recording canceled!");
+    assert(app.get_last_notify_bgr() == 0x0000ffu);
+    assert(app.get_recording_notify_timer() == 2); // +1 normal +1 canceled
+
+    for (int i = 0; i < 125; ++i) {
+        app.render_recording_notify();
+    }
+    assert(app.get_recording_notify_state() == 0);
+    assert(app.get_recording_notify_timer() == 0);
+
+    app.shutdown();
+    std::cout << "    0x0041a5a0 ghost culling/SPARK/scoreboard & 0x004028a0 notifications verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -658,6 +766,7 @@ int main(int argc, char* argv[])
     test_hud_overlays_loading_and_charmenu();
     test_spawn_unit_parity();
     test_app_manifest_and_bgm_wiring();
+    test_render_scene_scoreboard_and_recording_notify();
     std::cout << "[SUCCESS] All Stage Mode & Menu Management tests passed with 100% precision!" << std::endl;
     return 0;
 }

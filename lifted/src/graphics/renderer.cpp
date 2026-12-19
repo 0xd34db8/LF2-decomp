@@ -1,7 +1,9 @@
 #include "renderer.h"
 #include "font8x8.h"
 #include "embedded_ui.h"
+#include "core/global.h"
 #include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <filesystem>
 
@@ -290,7 +292,35 @@ bool renderer_t::get_sprite_rect(const file_t* file, uint32_t pic, int& out_shee
     return false;
 }
 
-// LIFTED: LF2 0x0043f010
+bool renderer_t::get_spark_subrect(int32_t spark_kind, SDL_Rect& out_src, int32_t& out_off_x, int32_t& out_off_y) {
+    if (spark_kind >= 0 && spark_kind < 5) {
+        out_src = { spark_kind * 102, 0, 102, 80 };
+        out_off_x = -51;
+        out_off_y = -40;
+        return true;
+    }
+    if (spark_kind >= 10 && spark_kind <= 14) {
+        out_src = { (spark_kind - 10) * 61, 80, 61, 48 };
+        out_off_x = -30;
+        out_off_y = -24;
+        return true;
+    }
+    if (spark_kind >= 20 && spark_kind <= 28) {
+        out_src = { ((spark_kind - 20) / 2) * 102, 128, 102, 80 };
+        out_off_x = -51;
+        out_off_y = -40;
+        return true;
+    }
+    if (spark_kind >= 30 && spark_kind <= 38) {
+        out_src = { ((spark_kind - 30) / 2) * 61, 208, 61, 48 };
+        out_off_x = -30;
+        out_off_y = -24;
+        return true;
+    }
+    return false;
+}
+
+// VERIFIED: LF2 0x0043f010
 void renderer_t::draw_sprite(SDL_Texture* tex, const SDL_Rect* src_rect, int32_t dst_x, int32_t dst_y,
                              bool flip_horizontal, uint8_t alpha) {
     if (!m_renderer || !tex) return;
@@ -302,6 +332,9 @@ void renderer_t::draw_sprite(SDL_Texture* tex, const SDL_Rect* src_rect, int32_t
         SDL_QueryTexture(tex, nullptr, nullptr, &full_src.w, &full_src.h);
         src_rect = &full_src;
     }
+
+    const int orig_sx = src_rect->x;
+    const int orig_sw = src_rect->w;
 
     int dst_x1 = dst_x;
     int dst_y1 = dst_y;
@@ -318,6 +351,14 @@ void renderer_t::draw_sprite(SDL_Texture* tex, const SDL_Rect* src_rect, int32_t
                        &src_x1, &src_y1, &src_x2, &src_y2,
                        794, 550)) {
         return; // Rejected / culled completely offscreen
+    }
+
+    // Authentic horizontal mirror subrect math from surface_blit.c (0x0043f010)
+    if (flip_horizontal) {
+        const int mirrored_x1 = orig_sx + ((orig_sx + orig_sw) - src_x2);
+        const int mirrored_x2 = orig_sx + ((orig_sx + orig_sw) - src_x1);
+        src_x1 = mirrored_x1;
+        src_x2 = mirrored_x2;
     }
 
     SDL_Rect clipped_dst = { dst_x1, dst_y1, dst_x2 - dst_x1, dst_y2 - dst_y1 };
@@ -388,11 +429,81 @@ void renderer_t::draw_frame(const file_t* file, uint32_t frame_id,
     draw_sprite(tex, &src_rect, screen_x, screen_y, facing == FACING_LEFT);
 }
 
-// LIFTED: LF2 0x0040de30
+entity_draw_layout_t renderer_t::compute_entity_draw_pos(const file_t* file, const object_t* obj,
+                                                          int32_t camera_x, int32_t camera_y,
+                                                          int32_t pic_offset, int32_t shake_dir) {
+    entity_draw_layout_t out{};
+    if (!file || !obj || obj->frame_id1 >= MAX_FRAMES) {
+        return out;
+    }
+
+    const int32_t frame_id = static_cast<int32_t>(obj->frame_id1);
+    const frame_t& frame = file->frames[frame_id];
+    const int32_t shake_offset = (obj->shaking < 0) ? (shake_dir * 6 - 3) : 0;
+    const int32_t gain_x = static_cast<int32_t>(obj->_unknown2);
+
+    out.valid = true;
+    out.pic_offset = obj->pic_no_gain + pic_offset;
+    out.screen_y = (obj->z - frame.centery) + obj->y - camera_y;
+
+    if (obj->facing == FACING_RIGHT) {
+        out.screen_x = ((gain_x - frame.centerx) + obj->x - camera_x) + shake_offset;
+    } else {
+        const int32_t w = get_frame_width(file, frame_id);
+        out.screen_x = ((frame.centerx + gain_x + obj->x - camera_x) + shake_offset) - w;
+    }
+
+    if (frame.state == 9997) {
+        out.clamped_9997 = true;
+        if (out.screen_x < 0) out.screen_x = 0;
+        else if (out.screen_x >= 0x2cb) out.screen_x = 0x2ca;
+        return out;
+    }
+
+    if (obj->hp < obj->max_hp / 3 && frame.bpoint.x > 0) {
+        const int32_t blood_dx = (obj->facing == FACING_RIGHT)
+            ? (frame.bpoint.x - frame.centerx)
+            : (frame.centerx - frame.bpoint.x);
+        out.draw_blood = true;
+        out.blood_x = ((blood_dx + gain_x + obj->x) - camera_x) + shake_offset;
+        out.blood_y = (frame.bpoint.y - frame.centery) + obj->z + obj->y - camera_y;
+    }
+    return out;
+}
+
+// VERIFIED: LF2 0x0040de30
 void renderer_t::draw_character(const file_t* file, const object_t* obj,
-                                int32_t camera_x, int32_t camera_y, int32_t pic_offset) {
-    if (!file || !obj) return;
-    draw_frame(file, obj->frame_id1, obj->x, obj->y, obj->z, obj->facing, camera_x, camera_y, pic_offset);
+                                int32_t camera_x, int32_t camera_y,
+                                int32_t pic_offset, int32_t shake_dir,
+                                SDL_Texture* bars_texture) {
+    if (!m_renderer || !file || !obj) return;
+
+    const entity_draw_layout_t layout = compute_entity_draw_pos(file, obj, camera_x, camera_y, pic_offset, shake_dir);
+    if (!layout.valid) return;
+
+    const frame_t& f = file->frames[obj->frame_id1];
+    if (f.present != 0) {
+        int sheet_idx = -1;
+        SDL_Rect src_rect{};
+        const int32_t pic_idx = static_cast<int32_t>(f.pic) + layout.pic_offset;
+        if (pic_idx >= 0 && get_sprite_rect(file, static_cast<uint32_t>(pic_idx), sheet_idx, src_rect)) {
+            if (sheet_idx >= 0 && sheet_idx < file->bmp_count) {
+                SDL_Texture* tex = load_texture(file->bmp_paths[sheet_idx], true);
+                if (tex) {
+                    draw_sprite(tex, &src_rect, layout.screen_x, layout.screen_y, obj->facing == FACING_LEFT);
+                }
+            }
+        }
+    }
+
+    if (layout.draw_blood) {
+        SDL_Texture* bars_tex = bars_texture ? bars_texture : load_texture("BARS.bmp", false);
+        if (bars_tex) {
+            blit_subrect_opaque(bars_tex, 0, 0x14, 1, 3, layout.blood_x, layout.blood_y);
+        } else {
+            draw_rect(layout.blood_x, layout.blood_y, 1, 3, 255, 0, 0, 255, true);
+        }
+    }
 }
 
 void renderer_t::draw_shadow(SDL_Texture* shadow_texture, int32_t world_x, int32_t world_z,
@@ -534,8 +645,6 @@ void renderer_t::draw_rect(int32_t x, int32_t y, int32_t w, int32_t h,
     }
 }
 
-// LIFTED: LF2 0x00423940
-// LIFTED: LF2 0x00423a70
 void renderer_t::draw_text(const std::string& text, int32_t x, int32_t y,
                            uint8_t r, uint8_t g, uint8_t b, int32_t scale, bool shadow) {
     if (!m_renderer || text.empty()) return;
@@ -577,6 +686,85 @@ void renderer_t::draw_text(const std::string& text, int32_t x, int32_t y,
     }
 }
 
+// VERIFIED: LF2 0x00423940
+size_t renderer_t::draw_text_box(std::string& text, int32_t x, int32_t y,
+                                 int32_t max_cols, int32_t max_rows,
+                                 int32_t font_style, bool show_cursor) {
+    int32_t col = 0;
+    int32_t row = 0;
+    int32_t cur_x = x;
+    int32_t cur_y = y;
+    size_t idx = 0;
+
+    uint8_t gr = 255, gg = 255, gb = 255;
+    const bool valid_style = (font_style == 0 || font_style == 1 || font_style == 2);
+    if (font_style == 0) {
+        gr = 0; gg = 0; gb = 0;
+    } else if (font_style == 2) {
+        gr = 150; gg = 200; gb = 255;
+    }
+
+    auto draw_glyph_at = [&](int32_t gx, int32_t gy, char ch) {
+        if (!m_renderer || !valid_style) return;
+        if (ch < 32 || ch > 126) ch = '?';
+        const uint8_t* glyph = FONT_8X8[static_cast<uint32_t>(ch - 32)];
+        SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(m_renderer, gr, gg, gb, 255);
+        for (int r = 0; r < 8; ++r) {
+            const uint8_t bits = glyph[r];
+            for (int c = 0; c < 8; ++c) {
+                if (bits & (0x80 >> c)) {
+                    SDL_RenderDrawPoint(m_renderer, gx + c, gy + r);
+                }
+            }
+        }
+    };
+
+    while (idx < text.size()) {
+        if (max_rows <= row) break;
+        const char ch = text[idx];
+        if (ch == '\n') {
+            if (max_rows - 1 <= row) break;
+            cur_y += 0x10;
+            row += 1;
+            col = 0;
+            cur_x = x;
+        } else {
+            col += 1;
+            draw_glyph_at(cur_x, cur_y, ch);
+            cur_x += 8;
+            if (max_cols <= col) {
+                if (row < max_rows - 1) {
+                    cur_y += 0x10;
+                    row += 1;
+                    col = 0;
+                    cur_x = x;
+                } else {
+                    idx += 1;
+                    break;
+                }
+            }
+        }
+        idx += 1;
+    }
+
+    text.resize(idx);
+    if (show_cursor) {
+        draw_glyph_at(cur_x, cur_y, '_');
+    }
+    return idx;
+}
+
+// VERIFIED: LF2 0x00423a70
+size_t renderer_t::draw_text_shadow(std::string& text, int32_t x, int32_t y,
+                                    int32_t max_cols, int32_t max_rows,
+                                    int32_t font_style, bool show_cursor) {
+    draw_text_box(text, x - 1, y + 1, max_cols, max_rows, 0,          show_cursor);
+    draw_text_box(text, x - 1, y,     max_cols, max_rows, 0,          show_cursor);
+    draw_text_box(text, x,     y + 1, max_cols, max_rows, 0,          show_cursor);
+    return draw_text_box(text, x, y,  max_cols, max_rows, font_style, show_cursor);
+}
+
 // VERIFIED: LF2 0x00401290
 void renderer_t::draw_text_opaque(const std::string& text, int32_t x, int32_t y,
                                   uint32_t bg_bgr, uint32_t fg_bgr, int32_t scale) {
@@ -596,7 +784,85 @@ void renderer_t::draw_text_opaque(const std::string& text, int32_t x, int32_t y,
     draw_text(text, x, y, fg_r, fg_g, fg_b, scale, false);
 }
 
-// LIFTED: LF2 0x0041ae60
+hud_panel_metrics_t renderer_t::compute_hud_panel_metrics(const global_t* world, uint32_t panel, int32_t counter_12) {
+    hud_panel_metrics_t m{};
+    m.panel_x = static_cast<int32_t>(panel & 3u) * 0xc6;
+    m.panel_y = static_cast<int32_t>(panel >> 2u) * 0x36;
+    if (!world || panel >= 8) {
+        return m;
+    }
+
+    if (world->is_object_exists[panel] != 0) {
+        m.obj_idx = static_cast<int32_t>(panel);
+    } else if (world->is_object_exists[panel + 10] != 0) {
+        m.obj_idx = static_cast<int32_t>(panel + 10);
+    }
+
+    if (m.obj_idx >= 0) {
+        const object_t* obj = world->objects[m.obj_idx];
+        if (obj && obj->hp > 0) {
+            m.dark_hp_w = std::clamp((obj->dark_hp * 0x1f) / 0x7d, 0, 0x7c);
+            m.hp_w = std::clamp((obj->hp * 0x1f) / 0x7d, 0, 0x7c);
+            m.blink_heal = ((obj->curing_hp / 1000 == 1 || obj->heal_timer > 0) && ((counter_12 & 1) == 0));
+            m.mp_w = std::clamp((obj->mp * 0x1f) / 0x7d, 0, 0x7c);
+        }
+    }
+    return m;
+}
+
+// VERIFIED: LF2 0x0041ae60
+void renderer_t::draw_hud_panels(const global_t* world, int32_t counter_12) {
+    if (!m_renderer || !world) return;
+
+    SDL_Texture* frame_tex = load_texture("FRAME.bmp", false);
+    SDL_Texture* bars_tex = load_texture("BARS.bmp", false);
+
+    for (uint32_t panel = 0; panel < 8; ++panel) {
+        const hud_panel_metrics_t m = compute_hud_panel_metrics(world, panel, counter_12);
+        if (frame_tex) {
+            draw_sprite(frame_tex, nullptr, m.panel_x, m.panel_y, false);
+        } else {
+            draw_rect(m.panel_x, m.panel_y, 198, 54, 18, 28, 72, 255, true);
+            draw_rect(m.panel_x, m.panel_y, 198, 54, 100, 130, 190, 255, false);
+        }
+
+        if (m.obj_idx < 0) continue;
+        const object_t* obj = world->objects[m.obj_idx];
+        if (!obj) continue;
+
+        if (obj->file && obj->file->small[0] != '\0' && std::strcmp(obj->file->small, "none") != 0) {
+            SDL_Texture* face_tex = load_texture(obj->file->small, false);
+            if (face_tex) {
+                draw_sprite(face_tex, nullptr, m.panel_x + 9, m.panel_y + 7, false);
+            }
+        }
+
+        if (obj->hp > 0) {
+            const int32_t bar_x = m.panel_x + 0x39;
+            if (bars_tex) {
+                if (m.dark_hp_w > 0) {
+                    blit_subrect_opaque(bars_tex, 0, 0x1e, m.dark_hp_w, 10, bar_x, m.panel_y + 0x10);
+                }
+                if (m.hp_w > 0) {
+                    blit_subrect_opaque(bars_tex, 0, 0x14, m.hp_w, 10, bar_x, m.panel_y + 0x10);
+                    if (m.blink_heal) {
+                        blit_subrect_opaque(bars_tex, 0, 0x28, m.hp_w, 10, bar_x, m.panel_y + 0x10);
+                    }
+                }
+                blit_subrect_opaque(bars_tex, 0, 10, 0x7c, 10, bar_x, m.panel_y + 0x24);
+                if (m.mp_w > 0) {
+                    blit_subrect_opaque(bars_tex, 0, 0, m.mp_w, 10, bar_x, m.panel_y + 0x24);
+                }
+            } else {
+                if (m.dark_hp_w > 0) draw_rect(bar_x, m.panel_y + 0x10, m.dark_hp_w, 10, 90, 0, 0, 255, true);
+                if (m.hp_w > 0) draw_rect(bar_x, m.panel_y + 0x10, m.hp_w, 10, 255, 40, 40, 255, true);
+                draw_rect(bar_x, m.panel_y + 0x24, 0x7c, 10, 10, 20, 60, 255, true);
+                if (m.mp_w > 0) draw_rect(bar_x, m.panel_y + 0x24, m.mp_w, 10, 40, 120, 255, 255, true);
+            }
+        }
+    }
+}
+
 void renderer_t::draw_hud(int32_t player_idx, int32_t hp, int32_t max_hp, int32_t mp, int32_t max_mp,
                           SDL_Texture* face_texture) {
     if (!m_renderer) return;
@@ -694,7 +960,8 @@ void renderer_t::draw_hud_status(int32_t game_mode, int32_t stage_num, int32_t d
     if (out_y) *out_y = y;
 
     if (m_renderer) {
-        draw_text(label, x, y, 255, 255, 255, 1, true);
+        std::string draw_copy = label;
+        draw_text_shadow(draw_copy, x, y, 0x40, 4, 1, false);
     }
 }
 

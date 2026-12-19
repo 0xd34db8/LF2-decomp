@@ -13,6 +13,7 @@
 #include "dat_loader.h"
 #include "cipher.h"
 #include "core/ad_stubs.h"
+#include "core/global.h"
 #include <cstdio>
 #include <fstream>
 
@@ -685,6 +686,228 @@ int main(int argc, char* argv[]) {
         disp.destroy_window();
         SDL_Quit();
         std::cout << "    Frame debugger step, box editing & ad stubs verified 100%!" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 12: Clipped & Mirrored Surface Blit (0x0043f010)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing Clipped & Horizontally Mirrored surface_blit (0x0043f010)..." << std::endl;
+    {
+        const std::string tmp_split = "_test_tmp_blit_split.bmp";
+        SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, 16, 8, 24, SDL_PIXELFORMAT_RGB24);
+        assert(surf != nullptr);
+        SDL_Rect left_r = { 0, 0, 8, 8 };
+        SDL_Rect right_r = { 8, 0, 8, 8 };
+        SDL_FillRect(surf, &left_r, SDL_MapRGB(surf->format, 255, 0, 0));   // Red left
+        SDL_FillRect(surf, &right_r, SDL_MapRGB(surf->format, 0, 0, 255));  // Blue right
+        assert(SDL_SaveBMP(surf, tmp_split.c_str()) == 0);
+        SDL_FreeSurface(surf);
+
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        lf2::display_context_t disp;
+        assert(disp.init_display(false, true));
+        lf2::renderer_t renderer(disp.get_renderer());
+        SDL_Texture* tex = renderer.load_texture(tmp_split, false);
+        assert(tex != nullptr);
+
+        auto read_px = [&](int px, int py) -> uint32_t {
+            SDL_Rect r = { px, py, 1, 1 };
+            uint32_t pix = 0;
+            assert(SDL_RenderReadPixels(disp.get_renderer(), &r, SDL_PIXELFORMAT_ARGB8888, &pix, 4) == 0);
+            return pix & 0x00FFFFFFu;
+        };
+
+        SDL_Rect full_src = { 0, 0, 16, 8 };
+        // Unflipped partially off left edge: visible right half must be BLUE (0x0000FF)
+        renderer.fill_surface(0x00FF00u);
+        renderer.draw_sprite(tex, &full_src, -8, 10, false);
+        assert(read_px(0, 14) == 0x0000FFu);
+        assert(read_px(10, 14) == 0x00FF00u);
+
+        // Flipped partially off left edge: mirrored source slice must show RED (0xFF0000)
+        renderer.fill_surface(0x00FF00u);
+        renderer.draw_sprite(tex, &full_src, -8, 10, true);
+        assert(read_px(0, 14) == 0xFF0000u);
+        assert(read_px(10, 14) == 0x00FF00u);
+
+        // Completely offscreen left/right must be culled
+        renderer.fill_surface(0x00FF00u);
+        renderer.draw_sprite(tex, &full_src, -32, 10, false);
+        renderer.draw_sprite(tex, &full_src, 800, 10, true);
+        assert(read_px(0, 14) == 0x00FF00u);
+        assert(read_px(793, 14) == 0x00FF00u);
+
+        renderer.clear_textures();
+        disp.destroy_window();
+        SDL_Quit();
+        std::remove(tmp_split.c_str());
+        std::cout << "    0x0043f010 clipped & mirrored blit pixel parity verified!" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 13: Text Box Wrap/Truncate & Drop Shadow (0x00423940 / 0x00423a70)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing draw_text_box (0x00423940) & draw_text_shadow (0x00423a70)..." << std::endl;
+    {
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        lf2::display_context_t disp;
+        assert(disp.init_display(false, true));
+        lf2::renderer_t renderer(disp.get_renderer());
+
+        auto read_px = [&](int px, int py) -> uint32_t {
+            SDL_Rect r = { px, py, 1, 1 };
+            uint32_t pix = 0;
+            assert(SDL_RenderReadPixels(disp.get_renderer(), &r, SDL_PIXELFORMAT_ARGB8888, &pix, 4) == 0);
+            return pix & 0x00FFFFFFu;
+        };
+
+        std::string wrapped = "ABCDEFGHIZ";
+        size_t len = renderer.draw_text_box(wrapped, 10, 10, 4, 2, 1, true);
+        assert(len == 8 && wrapped == "ABCDEFGH");
+
+        std::string newline_cut = "AB\nCD\nEF";
+        size_t nlen = renderer.draw_text_box(newline_cut, 10, 60, 10, 2, 0, false);
+        assert(nlen == 5 && newline_cut == "AB\nCD");
+
+        // Drop shadow check: fill mid-gray, draw white 'H' with black 3-offset shadow
+        renderer.fill_surface(0x404040u);
+        std::string sh = "H";
+        assert(renderer.draw_text_shadow(sh, 100, 100, 10, 1, 1, false) == 1);
+        bool saw_black_shadow = false;
+        bool saw_white_fg = false;
+        for (int yy = 99; yy <= 110; ++yy) {
+            for (int xx = 98; xx <= 109; ++xx) {
+                uint32_t c = read_px(xx, yy);
+                if (c == 0x000000u) saw_black_shadow = true;
+                if (c == 0xFFFFFFu) saw_white_fg = true;
+            }
+        }
+        assert(saw_black_shadow && saw_white_fg);
+
+        renderer.clear_textures();
+        disp.destroy_window();
+        SDL_Quit();
+        std::cout << "    0x00423940 wrap/truncate & 0x00423a70 3-pass shadow verified!" << std::endl;
+    }
+
+    // -------------------------------------------------------------
+    // Test 14: Entity Draw Layout, Blood Point (0x0040de30), 8-Panel HUD (0x0041ae60) & SPARK
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing draw_entity (0x0040de30), 8-panel HUD (0x0041ae60) & SPARK subrects..." << std::endl;
+    {
+        lf2::file_t f;
+        std::memset(&f, 0, sizeof(f));
+        f.bmp_count = 1;
+        f.sheet_start[0] = 0; f.sheet_w[0] = 80; f.sheet_h[0] = 80;
+        f.sheet_row[0] = 10; f.sheet_col[0] = 7;
+        f.frames[5].present = 1;
+        f.frames[5].pic = 2;
+        f.frames[5].centerx = 40;
+        f.frames[5].centery = 79;
+        f.frames[5].bpoint.x = 50;
+        f.frames[5].bpoint.y = 30;
+
+        lf2::object_t obj;
+        std::memset(&obj, 0, sizeof(obj));
+        obj.file = &f;
+        obj.frame_id1 = 5;
+        obj.x = 200; obj.y = -10; obj.z = 300;
+        obj.facing = lf2::FACING_RIGHT;
+        obj.shaking = -3;
+        obj.pic_no_gain = 10;
+        obj.hp = 100; obj.max_hp = 500; // < max_hp/3 -> blood point ON
+
+        auto l0 = lf2::renderer_t::compute_entity_draw_pos(&f, &obj, 50, 0, 0, 0);
+        assert(l0.valid && l0.pic_offset == 10);
+        assert(l0.screen_x == (200 - 50 - 40 - 3));
+        assert(l0.screen_y == (300 - 79 - 10));
+        assert(l0.draw_blood);
+        assert(l0.blood_x == (200 + (50 - 40) - 50 - 3));
+        assert(l0.blood_y == ((30 - 79) + 300 - 10));
+
+        auto l1 = lf2::renderer_t::compute_entity_draw_pos(&f, &obj, 50, 0, 0, 1);
+        assert(l1.screen_x == (200 - 50 - 40 + 3));
+
+        // Left-facing width offset & hp >= max_hp/3 suppresses blood point
+        obj.facing = lf2::FACING_LEFT;
+        obj.shaking = 0;
+        obj.hp = 200;
+        auto ll = lf2::renderer_t::compute_entity_draw_pos(&f, &obj, 50, 0, 0, 0);
+        assert(ll.screen_x == (40 + 200 - 50 - 80));
+        assert(!ll.draw_blood);
+
+        // state == 9997 X clamping [0, 0x2ca]
+        f.frames[5].state = 9997;
+        obj.x = -500;
+        auto lc_lo = lf2::renderer_t::compute_entity_draw_pos(&f, &obj, 0, 0, 0, 0);
+        assert(lc_lo.clamped_9997 && lc_lo.screen_x == 0 && !lc_lo.draw_blood);
+        obj.x = 2000;
+        auto lc_hi = lf2::renderer_t::compute_entity_draw_pos(&f, &obj, 0, 0, 0, 0);
+        assert(lc_hi.clamped_9997 && lc_hi.screen_x == 0x2ca);
+        f.frames[5].state = 0;
+
+        // SPARK.bmp 4-band subrect parity
+        SDL_Rect sr{};
+        int32_t ox = 0, oy = 0;
+        assert(lf2::renderer_t::get_spark_subrect(0, sr, ox, oy) && sr.x == 0 && sr.y == 0 && sr.w == 102 && sr.h == 80 && ox == -51 && oy == -40);
+        assert(lf2::renderer_t::get_spark_subrect(12, sr, ox, oy) && sr.x == 122 && sr.y == 80 && sr.w == 61 && sr.h == 48 && ox == -30 && oy == -24);
+        assert(lf2::renderer_t::get_spark_subrect(24, sr, ox, oy) && sr.x == 204 && sr.y == 128 && sr.w == 102 && sr.h == 80);
+        assert(lf2::renderer_t::get_spark_subrect(36, sr, ox, oy) && sr.x == 183 && sr.y == 208 && sr.w == 61 && sr.h == 48);
+        assert(!lf2::renderer_t::get_spark_subrect(5, sr, ox, oy));
+        assert(!lf2::renderer_t::get_spark_subrect(39, sr, ox, oy));
+
+        // 8-panel top HUD metrics & embedded FRAME.bmp / BARS.bmp rendering
+        lf2::global_t world{};
+        lf2::object_t p0{}, p10{};
+        p0.file = &f; p0.hp = 500; p0.dark_hp = 500; p0.mp = 500; p0.curing_hp = 1100;
+        p10.file = &f; p10.hp = 250; p10.dark_hp = 375; p10.mp = 125;
+        world.objects[0] = &p0; world.is_object_exists[0] = 1;
+        world.objects[11] = &p10; world.is_object_exists[11] = 1; // panel 1 falls back to slot 11
+
+        auto m0_even = lf2::renderer_t::compute_hud_panel_metrics(&world, 0, 0);
+        assert(m0_even.panel_x == 0 && m0_even.panel_y == 0 && m0_even.obj_idx == 0);
+        assert(m0_even.hp_w == 124 && m0_even.dark_hp_w == 124 && m0_even.mp_w == 124 && m0_even.blink_heal);
+        auto m0_odd = lf2::renderer_t::compute_hud_panel_metrics(&world, 0, 1);
+        assert(!m0_odd.blink_heal);
+        auto m1 = lf2::renderer_t::compute_hud_panel_metrics(&world, 1, 0);
+        assert(m1.panel_x == 0xc6 && m1.panel_y == 0 && m1.obj_idx == 11);
+        assert(m1.hp_w == (250 * 0x1f) / 0x7d && m1.dark_hp_w == (375 * 0x1f) / 0x7d && m1.mp_w == (125 * 0x1f) / 0x7d);
+        auto m7 = lf2::renderer_t::compute_hud_panel_metrics(&world, 7, 0);
+        assert(m7.panel_x == 3 * 0xc6 && m7.panel_y == 0x36 && m7.obj_idx == -1);
+
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        lf2::display_context_t disp;
+        assert(disp.init_display(false, true));
+        lf2::renderer_t renderer(disp.get_renderer());
+
+        auto read_px = [&](int px, int py) -> uint32_t {
+            SDL_Rect r = { px, py, 1, 1 };
+            uint32_t pix = 0;
+            assert(SDL_RenderReadPixels(disp.get_renderer(), &r, SDL_PIXELFORMAT_ARGB8888, &pix, 4) == 0);
+            return pix & 0x00FFFFFFu;
+        };
+
+        renderer.fill_surface(0x000000u);
+        renderer.draw_hud_panels(&world, 0);
+        bool saw_hud_pixel = false;
+        for (int xx = 0x39; xx < 0x39 + 40; ++xx) {
+            if (read_px(xx, 0x14) != 0x000000u) { saw_hud_pixel = true; break; }
+        }
+        assert(saw_hud_pixel);
+
+        // Verify blood point draws via draw_character on BARS.bmp
+        obj.x = 200; obj.y = -10; obj.z = 300;
+        obj.facing = lf2::FACING_RIGHT; obj.hp = 100; obj.max_hp = 500;
+        renderer.fill_surface(0x000000u);
+        renderer.draw_character(&f, &obj, 50, 0, 0, 0);
+        auto bl = lf2::renderer_t::compute_entity_draw_pos(&f, &obj, 50, 0, 0, 0);
+        assert(bl.draw_blood && bl.blood_x == 160 && bl.blood_y == 241);
+        assert(read_px(bl.blood_x, bl.blood_y) == 0xFF0000u);
+
+        renderer.clear_textures();
+        disp.destroy_window();
+        SDL_Quit();
+        std::cout << "    0x0040de30, 0x0041ae60 & SPARK.bmp pixel/layout parity verified!" << std::endl;
     }
 
     std::cout << "[SUCCESS] All Graphics, Sprite Management & Camera Pipeline tests passed 100%!" << std::endl;

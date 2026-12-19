@@ -417,6 +417,7 @@ bool app_t::load_game_manifest(const std::string& manifest_path,
 
     if (drive_progress_ui && m_renderer != nullptr) {
         m_loading_state.bg_texture = m_graphics.load_texture("data/ui/MENU_WAIT.bmp", false);
+        m_loading_state.cursor_texture = m_graphics.load_texture("LF2_CURSOR2.bmp", true);
     }
 
     std::vector<file_t*> temp_files;
@@ -617,16 +618,21 @@ void app_t::on_key_down(uint8_t vk) {
         }
     }
 
+    // Developer Frame Debugger toggle (requires A-B-C dev mode unlocked)
+    if (m_cheat_dev_mode == 1 && vk == VK_LF2_F10) {
+        m_frame_debugger_active = !m_frame_debugger_active;
+    }
+
     // Authentic F11 / F12 volume control (0x004028A0)
     if (vk == VK_LF2_F11) {
         m_volume_level = std::max(0, m_volume_level - 50);
-        m_volume_display_timer = 50;
+        m_volume_display_timer = 100;
         get_audio_system().set_master_volume((m_volume_level * SDL_MIX_MAXVOLUME) / 1000);
         get_bgm_manager().set_volume(m_volume_level / 10);
         play_ui_sound(SOUND_OK);
     } else if (vk == VK_LF2_F12) {
         m_volume_level = std::min(1000, m_volume_level + 50);
-        m_volume_display_timer = 50;
+        m_volume_display_timer = 100;
         get_audio_system().set_master_volume((m_volume_level * SDL_MIX_MAXVOLUME) / 1000);
         get_bgm_manager().set_volume(m_volume_level / 10);
         play_ui_sound(SOUND_OK);
@@ -1219,6 +1225,13 @@ void app_t::render_loading() {
         const uint8_t b = static_cast<uint8_t>(col & 0xffu);
         m_graphics.draw_text(m_loading_filename, 0x260, 0x3c, r, g, b, 1);
     }
+
+    SDL_Texture* cursor_tex = m_graphics.load_texture("LF2_CURSOR2.bmp", true);
+    if (cursor_tex) {
+        const int32_t cx = std::min<int32_t>(m_mouse_x, 0x307);
+        const int32_t cy = std::min<int32_t>(m_mouse_y + 2, 0x217);
+        m_graphics.draw_sprite(cursor_tex, nullptr, cx, cy, false);
+    }
 }
 
 void app_t::start_battle() {
@@ -1395,6 +1408,7 @@ void app_t::return_to_menu() {
     get_audio_system().stop_all();
     if (m_replay_recorder.is_recording()) {
         m_replay_recorder.cancel_recording();
+        trigger_recording_notify(3, "");
     }
     if (m_replay_player.is_open()) {
         m_replay_player.close();
@@ -1535,6 +1549,7 @@ void app_t::dispatch_fkey_action(uint8_t fkey_vk, replay_frame_10_t& rec_out) {
         } else {
             if (m_replay_recorder.is_recording() && m_round_counter < 101) {
                 m_replay_recorder.cancel_recording();
+                trigger_recording_notify(3, "");
             }
             m_round_counter = 0;
             if (m_window) return_to_menu();
@@ -1933,6 +1948,7 @@ void app_t::step_battle_frame() {
         m_round_counter = 0;
         if (m_replay_recorder.is_recording()) {
             m_replay_recorder.finish_recording();
+            trigger_recording_notify(2, m_rec_notify_filename);
         }
         if (m_has_playback_replay) {
             m_replay_player.close();
@@ -2717,6 +2733,7 @@ void app_t::step_battle_frame() {
     }
     if (m_round_counter == 101 && m_replay_recorder.is_recording() && !m_has_playback_replay) {
         m_replay_recorder.finish_recording();
+        trigger_recording_notify(2, m_rec_notify_filename);
     }
 
     // 12. Update camera & flush spatialized battle sounds
@@ -2739,84 +2756,264 @@ void app_t::update_battle() {
     step_battle_frame();
 }
 
-// LIFTED: LF2 0x0041a5a0
-void app_t::render_battle() {
-    SDL_SetRenderDrawColor(m_renderer, 10, 10, 16, 255);
-    SDL_RenderClear(m_renderer);
+bool app_t::is_entity_visible(int32_t blink_time) {
+    const int32_t abs_blink = (blink_time < 0) ? -blink_time : blink_time;
+    return ((abs_blink % 4) < 2) && (blink_time > -25);
+}
 
-    if (m_stage_loaded) {
+bool app_t::is_shadow_visible(const object_t* obj) {
+    if (!obj || !obj->file) return false;
+    if (obj->weapon_type < 0) return false;
+    if (obj->blink_time <= -70) return false;
+    if (obj->file->id == 0xdf || obj->file->id == 0xe0) return false;
+    if (obj->frame_id1 < MAX_FRAMES) {
+        const uint32_t st = obj->file->frames[obj->frame_id1].state;
+        if (st == 0xbbd || st == 0x270d) return false;
+    }
+    const int32_t abs_blink = (obj->blink_time < 0) ? -obj->blink_time : obj->blink_time;
+    return (abs_blink % 4) < 2;
+}
+
+void app_t::trigger_recording_notify(int32_t state, const std::string& filename) {
+    m_rec_notify_state = state;
+    m_rec_notify_timer = 0;
+    if (!filename.empty()) {
+        m_rec_notify_filename = filename;
+    }
+}
+
+// VERIFIED: LF2 0x0041a5a0
+void app_t::render_battle() {
+    if (!m_renderer) return;
+    m_graphics.fill_surface(0);
+
+    // 1. Arena background pass (custom bg.dat layers or Arena 99 BACK99_1..3 fallback)
+    if (m_stage_loaded && m_background.id != 99 && !m_background.layers.empty()) {
         m_graphics.draw_background(&m_background, m_camera.x, m_camera.y);
+    } else {
+        SDL_Texture* sky_tex  = m_graphics.load_texture("BACK99_1.bmp", true);
+        SDL_Texture* bldg_tex = m_graphics.load_texture("BACK99_2.bmp", true);
+        SDL_Texture* road_tex = m_graphics.load_texture("BACK99_3.bmp", true);
+        m_graphics.draw_default_arena_bg(m_camera.x, sky_tex, bldg_tex, road_tex);
     }
 
-    // Pass 1: Draw all active object shadows first, and collect active indices for Z-sorting (0x0041A5A0)
+    // 2. Collect ONLY active slots (is_object_exists[i] != 0) to eliminate ghost sprites
     std::vector<uint32_t> active_indices;
     active_indices.reserve(MAX_OBJECTS);
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        if (m_world.is_object_exists[i] == 0) continue;
+        const object_t* obj = m_world.objects[i];
+        if (!obj || !obj->file) continue;
+        active_indices.push_back(i);
+    }
+
+    // Ascending Z painter's sort (deeper entities render behind closer ones)
+    std::stable_sort(active_indices.begin(), active_indices.end(), [this](uint32_t a, uint32_t b) {
+        return m_world.objects[a]->z < m_world.objects[b]->z;
+    });
 
     SDL_Texture* shadow_tex = nullptr;
     if (m_stage_loaded && !m_background.shadow_path.empty()) {
         shadow_tex = m_graphics.load_texture(m_background.shadow_path, true);
     }
-
-    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
-        const object_t* obj = m_world.objects[i];
-        if (!obj || !obj->file) continue;
-
-        if (shadow_tex) {
-            m_graphics.draw_shadow(shadow_tex, obj->x, obj->z, m_camera.x, m_camera.y,
-                                   m_background.shadow_w, m_background.shadow_h);
-        }
-        active_indices.push_back(i);
+    if (!shadow_tex) {
+        shadow_tex = m_graphics.load_texture("SHADOW1.bmp", true);
     }
+    SDL_Texture* bars_tex  = m_graphics.load_texture("BARS.bmp", false);
+    SDL_Texture* spark_tex = m_graphics.load_texture("SPARK.bmp", true);
 
-    // Pass 2: Z-sort active objects ascending by z coordinate so deeper (smaller z) objects render behind closer ones
-    std::stable_sort(active_indices.begin(), active_indices.end(), [this](uint32_t a, uint32_t b) {
-        return m_world.objects[a]->z < m_world.objects[b]->z;
-    });
-
+    // 3. Per-entity shadow, sprite/blood point, reserve count, player tag & SPARK.bmp pass
     for (uint32_t idx : active_indices) {
-        const object_t* obj = m_world.objects[idx];
-        m_graphics.draw_character(obj->file, obj, m_camera.x, m_camera.y);
+        object_t* obj = m_world.objects[idx];
+        if (shadow_tex && is_shadow_visible(obj)) {
+            const int32_t sh_w = (m_background.shadow_w > 0) ? m_background.shadow_w : 37;
+            const int32_t sh_h = (m_background.shadow_h > 0) ? m_background.shadow_h : 9;
+            m_graphics.draw_shadow(shadow_tex, obj->x + static_cast<int32_t>(obj->_unknown2), obj->z,
+                                   m_camera.x, m_camera.y, sh_w, sh_h);
+        }
+
+        if (is_entity_visible(obj->blink_time)) {
+            m_graphics.draw_character(obj->file, obj, m_camera.x, m_camera.y, 0, m_shake, bars_tex);
+        }
+
+        if (obj->reserve > 1 && obj->frame_id1 < MAX_FRAMES) {
+            const std::string res_str = "x" + std::to_string(obj->reserve);
+            const int32_t half_w = static_cast<int32_t>(res_str.size() * 9) / 2;
+            const int32_t rx = obj->x + static_cast<int32_t>(obj->_unknown2) - m_camera.x - half_w;
+            const int32_t ry = obj->z - obj->file->frames[obj->frame_id1].centery - 7 + obj->y;
+            m_graphics.draw_text(res_str, rx, ry, 255, 255, 255, 1, true);
+        }
+
+        if ((idx < 20 || (obj->team != 5 && obj->file->type == TYPE_CHARACTER)) && obj->blink_time > -25) {
+            const bool is_human_tag = (idx < 10 && m_slots[idx < 8 ? idx : 0].is_human);
+            const std::string tag = is_human_tag ? (std::to_string(idx + 1) + "P") : "Com";
+            const int32_t tag_w = static_cast<int32_t>(tag.size()) * 9;
+            int32_t tx = obj->x + static_cast<int32_t>(obj->_unknown2) - m_camera.x - (tag_w / 2);
+            tx = std::clamp(tx, 0, 0x31a - tag_w);
+            const int32_t ty = obj->z + 3;
+
+            uint8_t tr = 220, tg = 220, tb = 220;
+            if (obj->team == 1)      { tr = 150; tg = 200; tb = 255; }
+            else if (obj->team == 2) { tr = 255; tg = 130; tb = 130; }
+            else if (obj->team == 3) { tr = 140; tg = 255; tb = 140; }
+            else if (obj->team == 4) { tr = 255; tg = 240; tb = 120; }
+            m_graphics.draw_text(tag, tx, ty, tr, tg, tb, 1, true);
+        }
+
+        for (int32_t j = 0; j < obj->spark_count && j < 10; ++j) {
+            SDL_Rect srect{};
+            int32_t ox = 0, oy = 0;
+            if (renderer_t::get_spark_subrect(obj->spark_kind[j], srect, ox, oy)) {
+                if (spark_tex) {
+                    const int32_t sx = obj->spark_x[j] + static_cast<int32_t>(obj->_unknown2) - m_camera.x + ox;
+                    const int32_t sy = obj->spark_y[j] + oy;
+                    m_graphics.draw_sprite(spark_tex, &srect, sx, sy, false);
+                }
+                obj->spark_kind[j] += 1;
+            } else if (j == obj->spark_count - 1) {
+                obj->spark_count -= 1;
+            }
+        }
     }
 
-    // In-game HUD
-    const auto& roster = get_game_roster();
-    for (uint32_t i = 0; i < m_num_fighters; ++i) {
-        int32_t hud_x = 10 + (i % 4) * 190;
-        int32_t hud_y = 10 + (i / 4) * 45;
+    // 4. Authentic 8-panel top HUD bar (0x0041ae60)
+    if (m_hud_visible) {
+        m_graphics.draw_hud_panels(&m_world, m_counter_12);
+    }
 
-        int r_idx = m_slots[i].roster_idx;
-        std::string name = (r_idx >= 0 && r_idx < static_cast<int>(roster.size())) ? roster[r_idx].name : "Fighter";
-        std::string small_path = (r_idx >= 0 && r_idx < static_cast<int>(roster.size())) ? roster[r_idx].head_s : "";
+    // 5. Pause & Demo banners (0x0041bc90)
+    if (m_battle_paused) {
+        SDL_Texture* pause_tex = m_graphics.load_texture("PAUSE.bmp", true);
+        if (pause_tex) {
+            m_graphics.draw_sprite(pause_tex, nullptr, 0x168, 0x120, false);
+        } else {
+            m_graphics.draw_text("PAUSED", 360, 240, 255, 255, 0, 3);
+        }
+    }
 
-        if (!small_path.empty()) {
-            SDL_Texture* face_tex = m_graphics.load_texture(small_path, true);
-            if (face_tex) {
-                m_graphics.draw_sprite(face_tex, nullptr, hud_x, hud_y);
+    if (m_selected_mode == MODE_DEMO) {
+        m_graphics.draw_text_opaque("Press F4 or 'Attack' to exit", 0x262, 0x6e, 0, 0x7d7d7d, 1);
+        m_graphics.draw_text_opaque("http://www.LittleFighter.com", 5, 0x6e, 0, 0xc8c8c8, 1);
+        SDL_Texture* demo_tex = m_graphics.load_texture("DEMO.bmp", true);
+        if (demo_tex) {
+            m_graphics.draw_sprite(demo_tex, nullptr, 0x168, 0x120, false);
+        }
+    } else if (m_fkey_state == 1) {
+        char fbuf[160];
+        std::snprintf(fbuf, sizeof(fbuf),
+                      "Function Keys Used:    F6: %d time(s)    F7: %d time(s)    F8: %d time(s)    F9: %d time(s)",
+                      m_f6_uses, m_f7_uses, m_f8_uses, m_f9_uses);
+        const int32_t fy = (m_selected_mode == MODE_STAGE) ? 0x81 : 0x6d;
+        if (m_selected_mode == MODE_STAGE) {
+            m_graphics.fill_color_rect(0, 0x80, 0x31a, 0x15, 0);
+        }
+        m_graphics.draw_text_opaque(fbuf, 0, fy, 0, 0xffffff, 1);
+    } else if (m_fkey_state == 2) {
+        m_graphics.draw_text_opaque("Function Keys Locked", 0, 0x6d, 0, 0xffffff, 1);
+    }
+
+    // 6. Replay playback HUD overlay (0x0041b390)
+    if (m_has_playback_replay && m_hud_visible) {
+        render_replay_hud(&m_graphics, static_cast<int32_t>(m_selected_mode),
+                          static_cast<int32_t>(m_battle_elapsed), static_cast<int32_t>(m_battle_elapsed),
+                          m_control_cfg.profile_name, m_control_cfg.profile_info);
+    }
+
+    // 7. Post-round scoreboard (SCORE_BOARD1..4.bmp, WIN_ALIVE, WIN_DEAD, LOSE_DEAD)
+    if (m_round_counter >= 101 && m_round_counter < 350) {
+        int32_t row_count = 0;
+        for (int32_t s = 0; s < 8; ++s) {
+            if (m_world.is_object_exists[s] != 0 || m_world.is_object_exists[s + 10] != 0) {
+                row_count++;
+            }
+        }
+        const int32_t rows_h = row_count * 0x2d;
+        const int32_t total_h = (m_selected_mode == MODE_BATTLE) ? (rows_h + 0x8a) : (rows_h + 0x5d);
+        const int32_t top_y = (0x212 - total_h) / 2;
+
+        SDL_Texture* sb1 = m_graphics.load_texture("SCORE_BOARD1.bmp", false);
+        SDL_Texture* sb2 = m_graphics.load_texture("SCORE_BOARD2.bmp", false);
+        SDL_Texture* sb3 = m_graphics.load_texture("SCORE_BOARD3.bmp", false);
+        SDL_Texture* sb4 = m_graphics.load_texture("SCORE_BOARD4.bmp", false);
+        SDL_Texture* wa  = m_graphics.load_texture("WIN_ALIVE.bmp", false);
+        SDL_Texture* wd  = m_graphics.load_texture("WIN_DEAD.bmp", false);
+        SDL_Texture* ld  = m_graphics.load_texture("LOSE_DEAD.bmp", false);
+
+        if (sb1) m_graphics.draw_sprite(sb1, nullptr, 0x96, top_y, false);
+
+        int32_t row_y = top_y + 0x10;
+        for (int32_t s = 0; s < 8; ++s) {
+            int32_t obj_idx = -1;
+            if (m_world.is_object_exists[s] != 0) obj_idx = s;
+            else if (m_world.is_object_exists[s + 10] != 0) obj_idx = s + 10;
+            if (obj_idx < 0 || !m_world.objects[obj_idx]) continue;
+
+            row_y += 0x2d;
+            if (sb2) m_graphics.draw_sprite(sb2, nullptr, 0x96, row_y, false);
+
+            const object_t* obj = m_world.objects[obj_idx];
+            if (obj->file && obj->file->small[0] != '\0' && std::strcmp(obj->file->small, "none") != 0) {
+                SDL_Texture* face = m_graphics.load_texture(obj->file->small, false);
+                if (face) m_graphics.draw_sprite(face, nullptr, 0xa5, row_y, false);
+            }
+
+            const int32_t text_y = row_y + 0xf;
+            const std::string ptag = (obj_idx < 10) ? ("P" + std::to_string(obj_idx + 1)) : "Com";
+            m_graphics.draw_text(ptag, 0xce, text_y, 255, 255, 255, 1, true);
+            m_graphics.draw_text_opaque(std::to_string(obj->kills),              0x10f, text_y, 0, 0xaaaaff, 1);
+            m_graphics.draw_text_opaque(std::to_string(obj->total_attack),       0x146, text_y, 0, 0xaaaaff, 1);
+            m_graphics.draw_text_opaque(std::to_string(obj->hp_lost),            0x186, text_y, 0, 0xaaf0f0, 1);
+            m_graphics.draw_text_opaque(std::to_string(obj->mp_used),            0x1c6, text_y, 0, 0xaaf0f0, 1);
+            m_graphics.draw_text_opaque(std::to_string(obj->get_weapon_counter), 0x206, text_y, 0, 0xaaf5aa, 1);
+
+            if (m_selected_mode == MODE_STAGE || m_winning_team >= 0) {
+                const bool won = (m_selected_mode == MODE_STAGE)
+                    ? m_stage_mgr.is_stage_cleared()
+                    : (static_cast<int32_t>(obj->team) == m_winning_team);
+                SDL_Texture* badge = won ? ((obj->hp > 0) ? wa : wd) : ld;
+                if (badge) m_graphics.draw_sprite(badge, nullptr, 0x23b, text_y, false);
             }
         }
 
-        std::string label = (i == 0) ? ("1P " + name) : (std::to_string(i + 1) + "P " + name);
-        m_graphics.draw_text(label, hud_x + 36, hud_y, 255, 255, 255, 1);
+        const int32_t footer_y = top_y + 0x3d + rows_h;
+        if (m_selected_mode == MODE_BATTLE) {
+            if (sb4) m_graphics.draw_sprite(sb4, nullptr, 0x96, footer_y, false);
+            if (sb3) m_graphics.draw_sprite(sb3, nullptr, 0x96, footer_y + 0x2d, false);
+        } else {
+            if (sb3) m_graphics.draw_sprite(sb3, nullptr, 0x96, footer_y, false);
+        }
 
-        int32_t hp = std::max(0, m_fighters[i].hp);
-        int32_t max_hp = std::max(1, m_fighters[i].max_hp);
-        int32_t hp_w = (hp * 100) / max_hp;
-
-        m_graphics.draw_rect(hud_x + 36, hud_y + 11, 102, 9, 40, 40, 40, 200, true);
-        m_graphics.draw_rect(hud_x + 37, hud_y + 12, hp_w, 7, 220, 40, 40, 255, true);
-        m_graphics.draw_rect(hud_x + 36, hud_y + 11, 102, 9, 180, 180, 180, 255, false);
-
-        int32_t mp = std::max(0, m_fighters[i].mp);
-        int32_t mp_w = (mp * 100) / 500;
-
-        m_graphics.draw_rect(hud_x + 36, hud_y + 22, 102, 7, 30, 30, 50, 200, true);
-        m_graphics.draw_rect(hud_x + 37, hud_y + 23, mp_w, 5, 40, 120, 240, 255, true);
-        m_graphics.draw_rect(hud_x + 36, hud_y + 22, 102, 7, 140, 160, 200, 255, false);
+        const int32_t secs = (static_cast<int32_t>(m_battle_elapsed) + 15) / 30;
+        char tbuf[32];
+        if (secs < 3600) {
+            std::snprintf(tbuf, sizeof(tbuf), "%02d : %02d", secs / 60, secs % 60);
+        } else {
+            std::snprintf(tbuf, sizeof(tbuf), "%02d : %02d : %02d", secs / 3600, (secs % 3600) / 60, secs % 60);
+        }
+        const int32_t time_y = (m_selected_mode == MODE_BATTLE) ? (top_y + 0x70 + rows_h) : (top_y + 0x43 + rows_h);
+        m_graphics.draw_text_opaque(tbuf, 0x244, time_y, 0, 0xffffff, 1);
     }
 
-    if (m_battle_paused) {
-        m_graphics.draw_text("PAUSED", 360, 240, 255, 255, 0, 3);
+    // 8. ABC developer frame/hitbox debugger overlay (0x004151d0)
+    if (m_cheat_dev_mode == 1 && m_frame_debugger_active) {
+        file_t* dbg_file = (m_world.is_object_exists[0] && m_world.objects[0] && m_world.objects[0]->file)
+            ? m_world.objects[0]->file
+            : find_loaded_file(DAVIS_DAT);
+        if (dbg_file) {
+            m_frame_dbg_state.mouse_x = m_mouse_x;
+            m_frame_dbg_state.mouse_y = m_mouse_y;
+            m_frame_dbg_state.mouse_lbutton = m_mouse_lbutton;
+            m_frame_dbg_state.mouse_rbutton = m_mouse_rbutton;
+            frame_debugger_step(m_frame_dbg_state, m_graphics, dbg_file, m_key_states,
+                                find_loaded_file(STONE_DAT), find_loaded_file(STICK_DAT),
+                                find_loaded_file(BASEBALL_DAT));
+        }
     }
+
+    // 9. Mode & difficulty label (0x0041b130)
+    m_graphics.draw_hud_status(static_cast<int32_t>(m_selected_mode),
+                               static_cast<int32_t>(m_stage_mgr.get_current_stage_id()),
+                               m_difficulty, m_has_playback_replay);
 }
 
 void app_t::update() {
@@ -2843,14 +3040,75 @@ void app_t::update() {
         break;
     }
 
-    if (m_volume_display_timer > 0) {
-        m_volume_display_timer--;
-    }
-
     std::memcpy(m_prev_key_states, m_key_states, sizeof(m_key_states));
 }
 
-// LIFTED: LF2 0x004028a0
+// VERIFIED: LF2 0x004028a0
+void app_t::render_recording_notify() {
+    int32_t vol_delta = 0;
+    if (m_key_states[VK_LF2_F11] == 'd' && m_prev_key_states[VK_LF2_F11] != 'd') {
+        vol_delta = -1;
+    }
+    if (m_key_states[VK_LF2_F12] == 'd' && m_prev_key_states[VK_LF2_F12] != 'd') {
+        vol_delta = 1;
+    }
+    if (vol_delta != 0) {
+        m_volume_level = std::clamp(m_volume_level + vol_delta * 50, 0, 1000);
+        m_volume_display_timer = 100;
+        get_audio_system().set_master_volume((m_volume_level * SDL_MIX_MAXVOLUME) / 1000);
+        get_bgm_manager().set_volume(m_volume_level / 10);
+    }
+
+    if (vol_delta != 0 || m_volume_display_timer >= 1) {
+        if (m_rec_notify_state == 0) {
+            char vbuf[32];
+            std::snprintf(vbuf, sizeof(vbuf), "Volume: %d", m_volume_level / 10);
+            m_last_notify_text = vbuf;
+            m_last_notify_bgr = 0x00ff00u;
+            if (m_renderer) {
+                m_graphics.draw_text_opaque(m_last_notify_text, 3, 0x213, 0, 0x00ff00u, 1);
+            }
+            if (m_volume_display_timer > 0) {
+                m_volume_display_timer--;
+            }
+        }
+    }
+
+    if (m_rec_notify_state > 0 && !m_battle_paused) {
+        m_rec_notify_timer++;
+        if (m_rec_notify_timer > 0xf0) {
+            m_rec_notify_timer = 0;
+            m_rec_notify_state = 0;
+            return;
+        }
+    }
+
+    if (m_rec_notify_state == 1) {
+        char mbuf[512];
+        std::snprintf(mbuf, sizeof(mbuf), "Start recording '%s'...", m_rec_notify_filename.c_str());
+        m_last_notify_text = mbuf;
+        m_last_notify_bgr = 0xff7800u;
+        if (m_renderer) {
+            m_graphics.draw_text_opaque(m_last_notify_text, 3, 0x213, 0, 0xff7800u, 1);
+        }
+    } else if (m_rec_notify_state == 2) {
+        char mbuf[512];
+        std::snprintf(mbuf, sizeof(mbuf), "Recording file '%s' saved!", m_rec_notify_filename.c_str());
+        m_last_notify_text = mbuf;
+        m_last_notify_bgr = 0x00ff00u;
+        if (m_renderer) {
+            m_graphics.draw_text_opaque(m_last_notify_text, 3, 0x213, 0, 0x00ff00u, 1);
+        }
+    } else if (m_rec_notify_state == 3) {
+        m_last_notify_text = "Recording canceled!";
+        m_last_notify_bgr = 0x0000ffu;
+        m_rec_notify_timer++;
+        if (m_renderer) {
+            m_graphics.draw_text_opaque(m_last_notify_text, 3, 0x213, 0, 0x0000ffu, 1);
+        }
+    }
+}
+
 void app_t::render() {
     if (!m_renderer) return;
 
@@ -2877,20 +3135,7 @@ void app_t::render() {
         break;
     }
 
-    // Authentic Volume HUD Overlay (0x004028A0): "Volume: " + 20 vertical bars
-    if (m_volume_display_timer > 0) {
-        m_graphics.draw_rect(300, 505, 195, 24, 10, 20, 55, 220, true);
-        m_graphics.draw_rect(300, 505, 195, 24, 140, 180, 255, 255, false);
-        m_graphics.draw_text("Volume: ", 308, 509, 255, 255, 255, 1);
-        for (int i = 0; i < 20; ++i) {
-            bool active_bar = (i * 50 < m_volume_level);
-            uint8_t r = active_bar ? 120 : 40;
-            uint8_t g = active_bar ? 210 : 50;
-            uint8_t b = active_bar ? 255 : 80;
-            m_graphics.draw_rect(370 + i * 6, 510, 4, 14, r, g, b, 255, true);
-        }
-    }
-
+    render_recording_notify();
     SDL_RenderPresent(m_renderer);
 }
 
