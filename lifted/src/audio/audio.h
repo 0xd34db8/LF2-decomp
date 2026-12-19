@@ -64,6 +64,7 @@ public:
     int32_t get_last_item_vol(int32_t sound_id) const;
     int32_t get_last_fixed_pan(int32_t fixed_idx) const;
     int32_t get_last_fixed_vol(int32_t fixed_idx) const;
+    uint32_t get_item_play_count(int32_t sound_id) const;
     uint32_t get_fixed_play_count(int32_t fixed_idx) const;
 
     // Volume & Settings
@@ -99,6 +100,7 @@ private:
     int32_t m_item_right[MAX_ITEM_SOUNDS]{};
     int32_t m_last_item_pan[MAX_ITEM_SOUNDS]{};
     int32_t m_last_item_vol[MAX_ITEM_SOUNDS]{};
+    uint32_t m_item_play_count[MAX_ITEM_SOUNDS]{};
 
     int32_t m_fixed_queued[MAX_FIXED_SOUNDS]{};
     int32_t m_fixed_left[MAX_FIXED_SOUNDS]{};

@@ -1,4 +1,5 @@
 #include "app/stage.h"
+#include "audio/bgm.h"
 #include "data/cipher.h"
 #include "gameplay/entity.h"
 #include "core/random.h"
@@ -6,8 +7,158 @@
 #include <sstream>
 #include <iostream>
 #include <algorithm>
+#include <array>
 
 namespace lf2 {
+
+namespace {
+
+constexpr std::array<int32_t, 10> kDefaultHeroBag = { 1, 2, 4, 5, 6, 11, 9, 10, 8, 7 };
+std::array<int32_t, 10> s_hero_bag = kDefaultHeroBag;
+int32_t s_hero_bag_cursor = -1;
+
+} // namespace
+
+void reset_spawn_hero_bag()
+{
+    s_hero_bag = kDefaultHeroBag;
+    s_hero_bag_cursor = -1;
+}
+
+// VERIFIED: LF2 0x00437400
+int32_t spawn_unit(global_t* world, stage_unit_spawn_state_t& entry, int32_t instance_idx,
+                   const stage_spawn_env_t& env)
+{
+    if (!world) {
+        if (instance_idx >= 0 && instance_idx < 40) {
+            entry.spawned_slots[instance_idx] = -1;
+        }
+        return -1;
+    }
+
+    int32_t slot = 20;
+    while (slot < static_cast<int32_t>(MAX_OBJECTS) &&
+           (world->is_object_exists[slot] != 0 ||
+            (env.slot_reserved != nullptr && env.slot_reserved[slot] != 0))) {
+        ++slot;
+    }
+    if (slot >= static_cast<int32_t>(MAX_OBJECTS)) {
+        if (instance_idx >= 0 && instance_idx < 40) {
+            entry.spawned_slots[instance_idx] = -1;
+        }
+        return -1;
+    }
+
+    int32_t target_id = entry.id;
+    int32_t hp = entry.hp;
+
+    if ((env.difficulty == -1 || env.difficulty == 2) && target_id != 300) {
+        const double mult = (env.difficulty == -1) ? 1.5 : 0.75;
+        hp = static_cast<int32_t>(static_cast<double>(hp) * mult);
+    }
+
+    if (target_id == 1000) {
+        if (s_hero_bag_cursor == 10 || s_hero_bag_cursor == -1) {
+            for (int32_t n = 0; n < 50; ++n) {
+                const int32_t i1 = lf2_random(0x10f, 10);
+                const int32_t i2 = lf2_random(0x110, 10);
+                std::swap(s_hero_bag[static_cast<size_t>(i1)], s_hero_bag[static_cast<size_t>(i2)]);
+            }
+            s_hero_bag_cursor = 0;
+        }
+        target_id = s_hero_bag[static_cast<size_t>(s_hero_bag_cursor)];
+        s_hero_bag_cursor += 1;
+    } else if (target_id == 3000) {
+        target_id = lf2_random(0x111, 2) + 30;
+    } else if (target_id == 3001) {
+        if (lf2_random(0x112, 7) == 0) {
+            target_id = 32;
+            hp *= 4;
+        } else {
+            target_id = lf2_random(0x113, 2) + 30;
+        }
+    }
+
+    file_t* matched_file = nullptr;
+    for (uint32_t f = 0; f < MAX_FILES; ++f) {
+        file_t* cand = world->files[f];
+        if (cand != nullptr && static_cast<int32_t>(cand->id) == target_id) {
+            matched_file = cand;
+            break;
+        }
+    }
+
+    if (matched_file == nullptr) {
+        if (instance_idx >= 0 && instance_idx < 40) {
+            entry.spawned_slots[instance_idx] = -1;
+        }
+        return -1;
+    }
+
+    if (!world->objects[slot]) {
+        world->objects[slot] = new object_t();
+    }
+    if (instance_idx >= 0 && instance_idx < 40) {
+        entry.spawned_slots[instance_idx] = slot;
+    }
+    world->is_object_exists[slot] = 1;
+
+    object_t* obj = world->objects[slot];
+    object_init(obj);
+    obj->file = matched_file;
+    obj->weapon_hp = matched_file->weapon_hp;
+
+    obj->x_position = 350.0;
+    obj->y_position = 0.0;
+    obj->z_position = 300.0;
+
+    const int32_t z_span = env.bg_zmax - env.bg_zmin;
+    obj->z = ((z_span > 0) ? lf2_random(0x114, z_span) : 0) + env.bg_zmin;
+
+    if (entry.spawn_x == -1000) {
+        if (lf2_random(0x116, 2) == 0) {
+            obj->x = lf2_random(0x117, 300) + 150 + env.bg_width;
+        } else {
+            obj->x = -150 - lf2_random(0x118, 300);
+        }
+    } else {
+        obj->x = lf2_random(0x115, 300) + entry.spawn_x;
+    }
+
+    obj->reserve = entry.reserve;
+    obj->join_hp = entry.join_hp;
+    obj->join_reserve = entry.join_reserve;
+    obj->x_position = static_cast<double>(obj->x);
+    obj->z_position = static_cast<double>(obj->z);
+
+    obj->mp = 500;
+    obj->dark_hp = hp;
+    obj->hp = hp;
+    obj->max_hp = hp;
+    obj->owner = static_cast<uint32_t>(slot);
+
+    if (matched_file->type == TYPE_CHARACTER || matched_file->type == TYPE_CRIMINAL) {
+        obj->blink_time = 20;
+        obj->facing = (env.bg_width - 794 < obj->x) ? FACING_LEFT : FACING_RIGHT;
+        obj->frame_id1 = static_cast<uint32_t>(entry.act);
+        obj->team = 5;
+        obj->y = entry.spawn_y;
+        obj->y_position = static_cast<double>(obj->y);
+        obj->z_velocity = 0.0;
+    } else {
+        obj->blink_time = 0;
+        obj->team = 0;
+        obj->y = -300;
+        obj->y_position = -300.0;
+    }
+
+    if (matched_file->id == MILK_DAT) {
+        obj->hp = 200;
+    }
+
+    entry.spawned_count += 1;
+    return slot;
+}
 
 bool stage_manager_t::load_stages(const std::string& filepath)
 {
@@ -153,6 +304,9 @@ void stage_manager_t::start_stage(uint32_t stage_id, global_t* world)
     if (!stage || stage->phases.empty()) return;
 
     spawn_phase_enemies(world, stage->phases[0]);
+    if (!stage->phases[0].music.empty()) {
+        get_bgm_manager().play(stage->phases[0].music);
+    }
     m_phase_spawned = true;
 }
 
@@ -160,7 +314,34 @@ void stage_manager_t::spawn_phase_enemies(global_t* world, const stage_phase_t& 
 {
     if (!world) return;
 
-    // Enemy spawn slots start after players (slot 10+)
+    bool has_files = false;
+    for (uint32_t f = 0; f < MAX_FILES; ++f) {
+        if (world->files[f] != nullptr) {
+            has_files = true;
+            break;
+        }
+    }
+
+    if (has_files) {
+        stage_spawn_env_t env{};
+        for (const auto& enemy : phase.enemies) {
+            stage_unit_spawn_state_t st{};
+            st.id = static_cast<int32_t>(enemy.id);
+            st.spawn_x = enemy.spawn_x;
+            st.hp = enemy.hp;
+            st.reserve = enemy.reserve;
+            st.join_hp = enemy.join;
+            st.join_reserve = enemy.join_reserve;
+            st.act = enemy.act;
+            st.spawn_y = enemy.spawn_y;
+            for (uint32_t t = 0; t < enemy.times; ++t) {
+                spawn_unit(world, st, static_cast<int32_t>(t % 40), env);
+            }
+        }
+        return;
+    }
+
+    // Fallback for minimal unit tests with null world->files: spawn synthetic slots at 10+
     uint32_t current_slot = 10;
 
     for (const auto& enemy : phase.enemies) {
@@ -238,6 +419,9 @@ void stage_manager_t::update_stage(global_t* world, double camera_x)
             m_cleared = true;
         } else {
             spawn_phase_enemies(world, stage->phases[m_current_phase]);
+            if (!stage->phases[m_current_phase].music.empty()) {
+                get_bgm_manager().play(stage->phases[m_current_phase].music);
+            }
         }
     }
 }

@@ -202,6 +202,7 @@ app_t::app_t()
     , m_num_fighters(0)
 {
     m_control_cfg.init_defaults();
+    init_default_arena_bg();
     reset_input();
     std::memset(m_prev_key_states, 0x75, sizeof(m_prev_key_states));
     std::memset(&m_world, 0, sizeof(m_world));
@@ -332,7 +333,7 @@ bool app_t::init(int width, int height, bool fullscreen, bool test_mode) {
         }
     }
 
-    // Initialize Audio System and preload authentic UI & battle fixed sounds matching 0x0043cf40 (WinMain)
+    // Initialize Audio System, BGM Manager, and preload authentic UI & battle fixed sounds matching 0x0043cf40 (WinMain)
     if (get_audio_system().init()) {
         get_audio_system().load_sound(SOUND_JOIN, "data/m_join.wav");
         get_audio_system().load_sound(SOUND_OK, "data/m_ok.wav");
@@ -341,6 +342,7 @@ bool app_t::init(int width, int height, bool fullscreen, bool test_mode) {
         get_audio_system().load_sound(SOUND_END, "data/m_end.wav");
         get_audio_system().preload_fixed_battle_sounds();
     }
+    get_bgm_manager().init();
 
     // Load authentic Player Controls from control.txt (0x00423480) and probe joysticks (0x0043bf10)
     m_control_cfg.load_from_file("data/control.txt");
@@ -352,17 +354,114 @@ bool app_t::init(int width, int height, bool fullscreen, bool test_mode) {
     return true;
 }
 
-void app_t::shutdown() {
+void app_t::init_default_arena_bg() {
+    const auto& info = m_manifest.get_default_arena();
+    m_default_arena_bg = background_t{};
+    m_default_arena_bg.id = 99;
+    m_default_arena_bg.name = info.name;
+    m_default_arena_bg.width = info.width;
+    m_default_arena_bg.zboundary_min = info.zboundary_min;
+    m_default_arena_bg.zboundary_max = info.zboundary_max;
+    m_default_arena_bg.shadow_path = info.shadow_name;
+    m_default_arena_bg.shadow_w = info.shadow_w;
+    m_default_arena_bg.shadow_h = info.shadow_h;
+    for (const auto& layer_name : info.back_layers) {
+        bg_layer_t layer{};
+        layer.path = layer_name;
+        layer.width = info.width;
+        m_default_arena_bg.layers.push_back(std::move(layer));
+    }
+}
+
+void app_t::free_loaded_files() {
     for (uint32_t i = 0; i < MAX_FILES; ++i) {
         if (m_loaded_files[i]) {
             dat_loader_t::free_file_resources(m_loaded_files[i]);
             delete m_loaded_files[i];
             m_loaded_files[i] = nullptr;
         }
+        m_world.files[i] = nullptr;
     }
+    m_loaded_file_count = 0;
+    m_manifest_loaded = false;
+}
+
+const background_t* app_t::find_background(int32_t bg_id) const {
+    if (bg_id == 99) {
+        return &m_default_arena_bg;
+    }
+    for (const auto& bg : m_backgrounds) {
+        if (bg.id == bg_id) {
+            return &bg;
+        }
+    }
+    return nullptr;
+}
+
+void app_t::set_slot_config(int idx, bool joined, bool is_human, int roster_idx, uint32_t team) {
+    if (idx < 0 || idx >= 8) return;
+    m_slots[idx].joined = joined;
+    m_slots[idx].is_human = is_human;
+    m_slots[idx].is_ready = joined;
+    m_slots[idx].roster_idx = roster_idx;
+    m_slots[idx].team = team;
+}
+
+bool app_t::load_game_manifest(const std::string& manifest_path,
+                               const std::string& stage_dat_path,
+                               bool drive_progress_ui) {
+    free_loaded_files();
+    m_backgrounds.clear();
+    dat_loader_t::reset_sound_cache();
+    init_default_arena_bg();
+
+    if (drive_progress_ui && m_renderer != nullptr) {
+        m_loading_state.bg_texture = m_graphics.load_texture("data/ui/MENU_WAIT.bmp", false);
+    }
+
+    std::vector<file_t*> temp_files;
+    auto progress_cb = [&](const char* path) {
+        m_loading_filename = path ? path : "";
+        m_loading_state.mouse_x = m_mouse_x;
+        m_loading_state.mouse_y = m_mouse_y;
+        if (drive_progress_ui && m_renderer != nullptr) {
+            loading_progress_tick(m_loading_state, &m_graphics,
+                                  m_loading_filename.c_str(), SDL_GetTicks(), true);
+        }
+    };
+
+    if (!m_manifest.load_manifest_assets(manifest_path, temp_files, m_backgrounds,
+                                         &m_stage_mgr, stage_dat_path, progress_cb)) {
+        m_data_crc = 0;
+        m_manifest_loaded = false;
+        return false;
+    }
+
+    uint32_t count = 0;
+    for (file_t* f : temp_files) {
+        if (count < MAX_FILES) {
+            m_loaded_files[count] = f;
+            m_world.files[count] = f;
+            count++;
+        } else {
+            dat_loader_t::free_file_resources(f);
+            delete f;
+        }
+    }
+
+    m_loaded_file_count = count;
+    m_data_crc = m_manifest.get_data_crc();
+    m_manifest_loaded = true;
+    return true;
+}
+
+void app_t::shutdown() {
+    free_loaded_files();
+    m_backgrounds.clear();
     m_graphics.clear_textures();
     m_graphics.set_sdl_renderer(nullptr);
     joystick_shutdown();
+    get_bgm_manager().cleanup();
     get_audio_system().cleanup();
 
     if (m_renderer) {
@@ -523,11 +622,13 @@ void app_t::on_key_down(uint8_t vk) {
         m_volume_level = std::max(0, m_volume_level - 50);
         m_volume_display_timer = 50;
         get_audio_system().set_master_volume((m_volume_level * SDL_MIX_MAXVOLUME) / 1000);
+        get_bgm_manager().set_volume(m_volume_level / 10);
         play_ui_sound(SOUND_OK);
     } else if (vk == VK_LF2_F12) {
         m_volume_level = std::min(1000, m_volume_level + 50);
         m_volume_display_timer = 50;
         get_audio_system().set_master_volume((m_volume_level * SDL_MIX_MAXVOLUME) / 1000);
+        get_bgm_manager().set_volume(m_volume_level / 10);
         play_ui_sound(SOUND_OK);
     }
 }
@@ -639,12 +740,20 @@ void app_t::change_scene(scene_t next_scene) {
 
     if (m_scene == scene_t::TITLE) {
         m_menu_bg_idx = 1 + (std::rand() % 13);
+        get_bgm_manager().play_track(BGM_TRACK_MAIN);
+    } else if (m_scene == scene_t::MODE_SELECT) {
+        if (!get_bgm_manager().is_playing()) {
+            get_bgm_manager().play_track(BGM_TRACK_MAIN);
+        }
     } else if (m_scene == scene_t::OPTIONS) {
         if (!m_options_ui) {
             m_options_ui = std::make_unique<options_ui_t>();
         }
         m_options_ui->init(this);
     } else if (m_scene == scene_t::CHAR_SELECT) {
+        if (!get_bgm_manager().is_playing()) {
+            get_bgm_manager().play_track(BGM_TRACK_MAIN);
+        }
         for (int i = 0; i < 8; ++i) {
             m_slots[i].joined = false;
             m_slots[i].is_ready = false;
@@ -658,13 +767,8 @@ void app_t::change_scene(scene_t next_scene) {
         m_cpu_count = 1;
     } else if (m_scene == scene_t::LOADING) {
         m_loading_timer = 0;
-        const auto& roster = get_game_roster();
-        int idx = m_slots[0].roster_idx;
-        if (idx >= 0 && idx < static_cast<int>(roster.size())) {
-            m_loading_filename = roster[idx].dat_file;
-        } else {
-            m_loading_filename = "data/davis.dat";
-        }
+        m_loading_state = loading_progress_state_t{};
+        m_loading_filename = "data/data.txt";
     }
 }
 
@@ -1089,15 +1193,13 @@ void app_t::render_char_select() {
 }
 
 void app_t::update_loading() {
+    if (m_loading_timer == 0 && !m_manifest_loaded) {
+        load_game_manifest("data/data.txt", "data/stage.dat", m_renderer != nullptr);
+    }
     m_loading_timer++;
 
-    if (m_loading_timer == 10) {
-        m_loading_filename = "bg/sys/hkc/bg.dat";
-    } else if (m_loading_timer == 20) {
-        start_battle();
-    } else if (m_loading_timer >= 40) {
-        change_scene(scene_t::BATTLE);
-    }
+    start_battle();
+    change_scene(scene_t::BATTLE);
 }
 
 void app_t::render_loading() {
@@ -1109,19 +1211,21 @@ void app_t::render_loading() {
         m_graphics.draw_sprite(wait_tex, nullptr, 0, 0);
     }
 
-    // Dynamic file loading progress indicator (matching authentic loading screen)
+    // Dynamic file loading progress indicator (matching authentic 0x004242E0 layout & pulse color)
     if (!m_loading_filename.empty()) {
-        m_graphics.draw_text(m_loading_filename, 607, 75, 255, 255, 255, 1);
+        const uint32_t col = (m_loading_state.last_text_color != 0) ? m_loading_state.last_text_color : 0xffffffu;
+        const uint8_t r = static_cast<uint8_t>((col >> 16) & 0xffu);
+        const uint8_t g = static_cast<uint8_t>((col >> 8) & 0xffu);
+        const uint8_t b = static_cast<uint8_t>(col & 0xffu);
+        m_graphics.draw_text(m_loading_filename, 0x260, 0x3c, r, g, b, 1);
     }
 }
 
-// LIFTED: LF2 0x00437400
 void app_t::start_battle() {
-    for (uint32_t i = 0; i < MAX_FILES; ++i) {
-        if (m_loaded_files[i]) {
-            dat_loader_t::free_file_resources(m_loaded_files[i]);
-            delete m_loaded_files[i];
-            m_loaded_files[i] = nullptr;
+    if (!m_manifest_loaded) {
+        load_game_manifest("data/data.txt", "data/stage.dat", false);
+        if (!m_manifest_loaded) {
+            free_loaded_files();
         }
     }
     std::memset(&m_world, 0, sizeof(m_world));
@@ -1129,6 +1233,9 @@ void app_t::start_battle() {
     for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
         object_init(&m_fighters[i]);
         m_world.objects[i] = &m_fighters[i];
+    }
+    for (uint32_t i = 0; i < MAX_FILES; ++i) {
+        m_world.files[i] = m_loaded_files[i];
     }
     m_num_fighters = 0;
     m_battle_paused = false;
@@ -1160,19 +1267,31 @@ void app_t::start_battle() {
     m_net_seq = 0;
     m_last_net_sync = SyncResult::OK;
 
-    // Load Stage
-    const std::string bg_candidates[] = {
-        "bg/sys/hkc/bg.dat",
-        "bg/template/1/bg.dat"
-    };
+    // Select arena: manifest lookup by selected ID -> first manifest arena -> direct file -> Arena 99 default
     m_stage_loaded = false;
-    for (const auto& bg_path : bg_candidates) {
-        if (m_background.load_from_file(bg_path)) {
+    if (const background_t* selected_bg = find_background(m_selected_bg_id)) {
+        m_background = *selected_bg;
+        m_stage_loaded = true;
+    } else if (!m_backgrounds.empty()) {
+        m_background = m_backgrounds[0];
+        m_stage_loaded = true;
+    } else {
+        const std::string bg_candidates[] = {
+            "bg/sys/hkc/bg.dat",
+            "bg/template/1/bg.dat"
+        };
+        for (const auto& bg_path : bg_candidates) {
+            if (m_background.load_from_file(bg_path)) {
+                m_stage_loaded = true;
+                break;
+            }
+        }
+        if (!m_stage_loaded) {
+            m_background = m_default_arena_bg;
             m_stage_loaded = true;
-            m_camera.set_stage_width(m_background.width);
-            break;
         }
     }
+    m_camera.set_stage_width(m_background.width);
 
     const auto& roster = get_game_roster();
     int32_t z_mid = m_stage_loaded ? ((m_background.zboundary_min + m_background.zboundary_max) / 2) : 250;
@@ -1187,17 +1306,26 @@ void app_t::start_battle() {
         }
 
         const auto& entry = roster[r_idx];
-        file_t* loaded_file = new file_t();
-        bool file_ok = dat_loader_t::load_file(loaded_file, entry.dat_file, entry.id, TYPE_CHARACTER);
-        if (!file_ok) {
-            delete loaded_file;
-            continue;
+        file_t* loaded_file = find_loaded_file(entry.id);
+        if (!loaded_file) {
+            if (m_loaded_file_count >= MAX_FILES) {
+                continue;
+            }
+            file_t* adhoc_file = new file_t();
+            if (!dat_loader_t::load_file(adhoc_file, entry.dat_file, entry.id, TYPE_CHARACTER)) {
+                delete adhoc_file;
+                continue;
+            }
+            m_loaded_files[m_loaded_file_count] = adhoc_file;
+            m_world.files[m_loaded_file_count] = adhoc_file;
+            m_loaded_file_count++;
+            loaded_file = adhoc_file;
         }
-        m_loaded_files[m_num_fighters] = loaded_file;
 
         object_t* fighter = &m_fighters[m_num_fighters];
         object_init(fighter);
         fighter->file = loaded_file;
+        fighter->weapon_hp = loaded_file->weapon_hp;
         fighter->team = m_slots[i].team;
         fighter->owner = static_cast<uint32_t>(i);
         fighter->hp = 500;
@@ -1227,22 +1355,38 @@ void app_t::start_battle() {
         m_world.files[i] = m_loaded_files[i];
     }
 
-    // Mode-specific initialization (0x0041C920 & 0x00438B40)
+    // Mode-specific initialization (0x0041C920 & 0x00438B40) & BGM transition
     if (m_selected_mode == MODE_STAGE) {
-        m_stage_mgr.load_stages("data/stage.dat");
+        if (m_stage_mgr.get_stage_count() == 0) {
+            m_stage_mgr.load_stages("data/stage.dat");
+        }
+        const stage_definition_t* stage1 = m_stage_mgr.get_stage(1);
+        if (stage1 && !stage1->phases.empty() && !stage1->phases[0].music.empty()) {
+            get_bgm_manager().play(stage1->phases[0].music);
+        } else {
+            get_bgm_manager().on_stage_start(1);
+        }
         m_stage_mgr.start_stage(1, &m_world);
-    } else if (m_selected_mode == MODE_BATTLE) {
-        m_battle_mgr.reset();
-        battle_army_t army1;
-        army1.army_id = 0;
-        army1.team_id = 1;
-        apply_authentic_battle_preset(army1, 0, 3);
-        m_battle_mgr.add_army(army1);
-        battle_army_t army2;
-        army2.army_id = 1;
-        army2.team_id = 2;
-        apply_authentic_battle_preset(army2, 1, 3);
-        m_battle_mgr.add_army(army2);
+    } else {
+        if (!get_bgm_manager().get_staged_track_path().empty() &&
+            get_bgm_manager().get_current_track_id() != BGM_TRACK_MAIN) {
+            get_bgm_manager().play_staged();
+        } else {
+            get_bgm_manager().play_track(BGM_TRACK_RANDOM);
+        }
+        if (m_selected_mode == MODE_BATTLE) {
+            m_battle_mgr.reset();
+            battle_army_t army1;
+            army1.army_id = 0;
+            army1.team_id = 1;
+            apply_authentic_battle_preset(army1, 0, 3);
+            m_battle_mgr.add_army(army1);
+            battle_army_t army2;
+            army2.army_id = 1;
+            army2.team_id = 2;
+            apply_authentic_battle_preset(army2, 1, 3);
+            m_battle_mgr.add_army(army2);
+        }
     }
 }
 
@@ -1257,18 +1401,17 @@ void app_t::return_to_menu() {
     }
     m_has_playback_replay = false;
     m_in_battle = false;
-    for (uint32_t i = 0; i < MAX_FILES; ++i) {
-        if (m_loaded_files[i]) {
-            dat_loader_t::free_file_resources(m_loaded_files[i]);
-            delete m_loaded_files[i];
-            m_loaded_files[i] = nullptr;
-        }
+    if (!m_manifest_loaded) {
+        free_loaded_files();
     }
     std::memset(&m_world, 0, sizeof(m_world));
     std::memset(m_fighters, 0, sizeof(m_fighters));
     for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
         object_init(&m_fighters[i]);
         m_world.objects[i] = &m_fighters[i];
+    }
+    for (uint32_t i = 0; i < MAX_FILES; ++i) {
+        m_world.files[i] = m_loaded_files[i];
     }
     m_num_fighters = 0;
     m_battle_paused = false;
@@ -1358,6 +1501,7 @@ void app_t::dispatch_fkey_action(uint8_t fkey_vk, replay_frame_10_t& rec_out) {
         m_pause_req = 1 - m_pause_state;
         m_pause_next = m_pause_req;
         m_battle_paused = (m_pause_req == 1);
+        get_bgm_manager().set_paused(m_battle_paused);
         play_ui_sound(SOUND_OK);
         break;
     // VERIFIED: LF2 0x00416df0
@@ -1459,16 +1603,19 @@ void app_t::dispatch_replay_fkey_flags(const replay_frame_10_t& rec, replay_fram
 }
 
 // VERIFIED: LF2 0x0041bc90
-// LIFTED: LF2 0x00419a60
 void app_t::step_battle_frame() {
     // 1. Two-frame input phase alternation (0 <-> 1) & phase-0 pause latch
     m_input_phase = (m_input_phase + 1) & 1;
+    const bool prev_paused = (m_pause_state == 1);
     if (m_input_phase == 0) {
         m_pause_state = m_pause_req;
         m_pause_req = m_pause_next;
     }
     const bool paused = (m_pause_state == 1);
     m_battle_paused = paused;
+    if (paused != prev_paused) {
+        get_bgm_manager().set_paused(paused);
+    }
 
     // 2. Replay viewer HUD toggle (F6) & manual camera pan (Left/Right/Down)
     if (m_has_playback_replay) {
@@ -1532,42 +1679,49 @@ void app_t::step_battle_frame() {
     network_manager_t::init_packet(local_pkt);
 
     bool input_tick_done[MAX_OBJECTS]{};
-    if (!paused && !m_has_playback_replay && !net_active) {
+    player_key_bindings_t dispatch_controls[4]{};
+    for (int p = 0; p < 4; ++p) {
+        dispatch_controls[p].device = m_control_cfg.players[p].device;
+        for (int k = 0; k < 11; ++k) {
+            dispatch_controls[p].keys[k] = m_control_cfg.players[p].keys[k];
+        }
+    }
+    int32_t slot_types[8]{};
+    uint8_t net_local_inputs[8]{};
+    if (!paused) {
         for (uint32_t i = 0; i < 8; ++i) {
-            if (!m_world.is_object_exists[i] || !m_world.objects[i] || !m_world.objects[i]->file) continue;
+            if (!m_world.is_object_exists[i] || !m_world.objects[i]) continue;
             uint32_t slot = m_world.objects[i]->owner;
-            if (slot < 4 && m_slots[slot].joined && m_slots[slot].is_human && m_selected_mode != MODE_DEMO) {
-                input_state_t in{};
-                in.left   = is_player_key_down(static_cast<int>(slot), ctrl_action_t::LEFT);
-                in.right  = is_player_key_down(static_cast<int>(slot), ctrl_action_t::RIGHT);
-                in.up     = is_player_key_down(static_cast<int>(slot), ctrl_action_t::UP);
-                in.down   = is_player_key_down(static_cast<int>(slot), ctrl_action_t::DOWN);
-                in.attack = is_player_key_down(static_cast<int>(slot), ctrl_action_t::ATTACK);
-                in.jump   = is_player_key_down(static_cast<int>(slot), ctrl_action_t::JUMP);
-                in.defend = is_player_key_down(static_cast<int>(slot), ctrl_action_t::DEFEND);
-                local_rec.inputs[i] = network_manager_t::pack_input(in);
-                object_handle_input(m_world.objects[i], in, m_round_counter == 0, unlock_chars);
-                input_tick_done[i] = true;
-            } else if (slot < 8 && m_slots[slot].joined) {
+            const bool is_human_slot = (slot < 4 && m_slots[slot].joined && m_slots[slot].is_human);
+            if (!m_has_playback_replay && is_human_slot && (net_active || m_selected_mode != MODE_DEMO)) {
+                slot_types[i] = static_cast<int32_t>(slot) + 1;
+            } else if (!m_has_playback_replay && !net_active && m_world.objects[i]->file &&
+                       slot < 8 && m_slots[slot].joined) {
                 ai_tick(&m_world, i, ai_params);
                 input_tick_done[i] = true;
             }
         }
-    } else if (!paused && net_active) {
-        for (uint32_t i = 0; i < 8; ++i) {
-            if (!m_world.is_object_exists[i] || !m_world.objects[i]) continue;
-            uint32_t slot = m_world.objects[i]->owner;
-            if (slot < 4 && m_slots[slot].joined && m_slots[slot].is_human) {
-                input_state_t in{};
-                in.left   = is_player_key_down(static_cast<int>(slot), ctrl_action_t::LEFT);
-                in.right  = is_player_key_down(static_cast<int>(slot), ctrl_action_t::RIGHT);
-                in.up     = is_player_key_down(static_cast<int>(slot), ctrl_action_t::UP);
-                in.down   = is_player_key_down(static_cast<int>(slot), ctrl_action_t::DOWN);
-                in.attack = is_player_key_down(static_cast<int>(slot), ctrl_action_t::ATTACK);
-                in.jump   = is_player_key_down(static_cast<int>(slot), ctrl_action_t::JUMP);
-                in.defend = is_player_key_down(static_cast<int>(slot), ctrl_action_t::DEFEND);
-                local_pkt.player_inputs[i] = network_manager_t::pack_input(in);
-                local_rec.inputs[i] = local_pkt.player_inputs[i];
+
+        input_dispatch_ctx_t dispatch_ctx{};
+        dispatch_ctx.slot_types = slot_types;
+        dispatch_ctx.controls = dispatch_controls;
+        dispatch_ctx.key_states = m_key_states;
+        dispatch_ctx.joysticks = get_joystick_slots();
+        dispatch_ctx.playback_replay = m_has_playback_replay;
+        dispatch_ctx.record_replay = m_replay_recorder.is_recording() || net_active;
+        dispatch_ctx.net_active = net_active;
+        dispatch_ctx.net_local_inputs = net_local_inputs;
+        dispatch_ctx.ai_params = &ai_params;
+
+        slot_dispatch_inputs_and_ai(&m_world, (net_active || m_has_playback_replay) ? m_input_phase : 0,
+                                    dispatch_ctx, local_rec.inputs);
+
+        if (net_active) {
+            for (uint32_t i = 0; i < 8; ++i) {
+                if (slot_types[i] > 0) {
+                    local_pkt.player_inputs[i] = static_cast<uint8_t>(NET_KEY_IDLE | net_local_inputs[i]);
+                    local_rec.inputs[i] = local_pkt.player_inputs[i];
+                }
             }
         }
     }
@@ -1800,18 +1954,17 @@ void app_t::step_battle_frame() {
         }
     }
 
-    // 6. Per-object Loop 1: AI/hit_Fa (objects 10..399) + control input tick + Rudolf teleport & transform
+    // Keep spatial audio listener anchored to current camera before per-object loops queue sounds
+    get_audio_system().set_camera_x(m_camera.x);
+
+    // 6. Per-object Loop 1: control input tick + Rudolf teleport & transform
+    //    (world objects 10..399 AI/hit_Fa already dispatched by slot_dispatch_inputs_and_ai 0x00419A60)
     for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
         if (!m_world.is_object_exists[i] || !m_world.objects[i] || !m_world.objects[i]->file) continue;
         object_t* obj = m_world.objects[i];
 
-        if (i >= 10) {
-            if (obj->file->type == TYPE_CHARACTER) {
-                ai_tick(&m_world, i, ai_params);
-                input_tick_done[i] = true;
-            } else if (obj->frame_id1 < MAX_FRAMES && obj->file->frames[obj->frame_id1].hit_Fa > 0) {
-                object_process_hit_fa(&m_world, static_cast<int32_t>(i));
-            }
+        if (i >= 10 && obj->file->type == TYPE_CHARACTER) {
+            input_tick_done[i] = true;
         }
 
         if (!input_tick_done[i]) {

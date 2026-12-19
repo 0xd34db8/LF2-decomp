@@ -31,6 +31,7 @@ struct bg_layer_t {
 
 // Stage background definition loaded from bg.dat (0x0040C160)
 struct background_t {
+    int32_t                 id{-1};
     std::string             name;
     int32_t                 width{794};
     int32_t                 zboundary_min{370};

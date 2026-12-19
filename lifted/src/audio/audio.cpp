@@ -1,5 +1,6 @@
 #include "audio/audio.h"
 #include "audio/bgm.h"
+#include "data/dat_loader.h"
 #include <iostream>
 #include <cstring>
 #include <cstdio>
@@ -115,6 +116,8 @@ void audio_system_t::cleanup()
         delete[] pair.second.buffer;
     }
     m_samples.clear();
+    std::memset(m_item_play_count, 0, sizeof(m_item_play_count));
+    std::memset(m_fixed_play_count, 0, sizeof(m_fixed_play_count));
 
     m_initialized = false;
 }
@@ -379,11 +382,17 @@ void audio_system_t::flush_queued_sounds()
             m_last_item_pan[i] = ((right - left) * 1500) / 100;
             m_last_item_vol[i] = ((master_pct - 100) * 3800) / 100 + ((strength - 100) * 2000) / 100;
             if (master_pct > 0) {
-                if (i > 0 && m_samples.find(i) == m_samples.end()) {
-                    char buf[64];
-                    std::snprintf(buf, sizeof(buf), "data/%03u.wav", i);
-                    load_sound(i, buf);
+                if (m_samples.find(i) == m_samples.end()) {
+                    const char* cached = dat_loader_t::get_cached_sound_path(static_cast<int32_t>(i));
+                    if (cached && cached[0] != '\0') {
+                        load_sound(i, cached);
+                    } else if (i > 0) {
+                        char buf[64];
+                        std::snprintf(buf, sizeof(buf), "data/%03u.wav", i);
+                        load_sound(i, buf);
+                    }
                 }
+                m_item_play_count[i]++;
                 int ch_vol = (strength * SDL_MIX_MAXVOLUME) / 100;
                 play_sound(i, false, ch_vol, std::min(100, left), std::min(100, right));
             }
@@ -436,6 +445,12 @@ int32_t audio_system_t::get_last_fixed_vol(int32_t fixed_idx) const
 {
     if (fixed_idx < 0 || fixed_idx >= static_cast<int32_t>(MAX_FIXED_SOUNDS)) return 0;
     return m_last_fixed_vol[fixed_idx];
+}
+
+uint32_t audio_system_t::get_item_play_count(int32_t sound_id) const
+{
+    if (sound_id < 0 || sound_id >= static_cast<int32_t>(MAX_ITEM_SOUNDS)) return 0;
+    return m_item_play_count[sound_id];
 }
 
 uint32_t audio_system_t::get_fixed_play_count(int32_t fixed_idx) const

@@ -6,6 +6,9 @@
 
 namespace lf2 {
 
+struct ai_world_params_t;
+struct joystick_slot_t;
+
 // 1:1 Lift of 0x004061d0: Initializes/resets an object_t instance
 void object_init(object_t* obj);
 
@@ -33,6 +36,28 @@ void slot_unpack_network_inputs(global_t* world, const uint8_t* packet_bytes, in
 // 1:1 Lift of 0x004198F0: Local player input latching & replay recording
 void slot_latch_local_inputs(global_t* world, const int32_t* slot_types, const uint8_t* input_bytes,
                              int32_t clear_mode, bool record_replay = false, uint8_t* replay_out = nullptr, size_t replay_idx = 0);
+
+// 1:1 Lift of 0x00419A60: Master per-slot controller / AI input dispatch & loop
+struct player_key_bindings_t {
+    int32_t device = 0;     // 0 = keyboard, >0 = joystick (1-based)
+    int32_t keys[11] = {};  // [0]=device, [1..7]=up/down/left/right/atk/jmp/def, [8..10]=joy atk/jmp/def
+};
+
+struct input_dispatch_ctx_t {
+    const int32_t*               slot_types = nullptr;       // DAT_00450b4c[8]: >0 local P1..P4, 0 AI/none, -1 remote
+    const player_key_bindings_t* controls = nullptr;         // DAT_0044fb20[4]
+    const uint8_t*               key_states = nullptr;       // DAT_00455378[256] ('d'/'u')
+    const joystick_slot_t*       joysticks = nullptr;        // DAT_00453fd0[4]
+    bool                         playback_replay = false;    // DAT_00450b84 != 0
+    bool                         record_replay = false;      // DAT_00450b80 != 0
+    bool                         net_active = false;         // DAT_0044f1af > 0
+    uint8_t*                     net_local_inputs = nullptr; // DAT_0044d040[8]
+    const ai_world_params_t*     ai_params = nullptr;
+};
+
+void slot_dispatch_inputs_and_ai(global_t* world, int32_t clear_mode,
+                                 const input_dispatch_ctx_t& ctx,
+                                 uint8_t* out_packed = nullptr);
 
 // 1:1 Lift of 0x00406a20: Spawns an opoint object/projectile in world->objects[50..399]
 int32_t object_spawn_opoint(global_t* world, int32_t file_id, int32_t owner, int32_t frame_id,

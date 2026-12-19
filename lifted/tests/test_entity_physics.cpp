@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include "core/joystick.h"
 #include "core/object.h"
+#include "gameplay/ai.h"
 #include "gameplay/entity.h"
 
 using namespace lf2;
@@ -945,6 +947,94 @@ void test_phase20_opoint_and_hit_fa()
     std::cout << "    Phase 20 opoint spawner (0x406A20) & all hit_Fa modes (1..14) verified 100%!" << std::endl;
 }
 
+void test_slot_dispatch_inputs_and_ai_parity()
+{
+    std::cout << "[+] Testing slot_dispatch_inputs_and_ai (0x00419a60 1:1 parity)..." << std::endl;
+
+    global_t world{};
+    object_t objs[16]{};
+    for (int i = 0; i < 16; ++i) {
+        object_init(&objs[i]);
+        world.objects[i] = &objs[i];
+    }
+    world.is_object_exists[0] = 1;
+    world.is_object_exists[1] = 1;
+
+    player_key_bindings_t controls[4]{};
+    // Slot 0 -> keyboard P1
+    controls[0].device = 0;
+    controls[0].keys[1] = 'W'; // up
+    controls[0].keys[2] = 'X'; // down
+    controls[0].keys[3] = 'A'; // left
+    controls[0].keys[4] = 'D'; // right
+    controls[0].keys[5] = 'S'; // attack
+    controls[0].keys[6] = 'Q'; // jump
+    controls[0].keys[7] = 'E'; // defend
+
+    // Slot 1 -> joystick 1
+    controls[1].device = 1;
+    controls[1].keys[8] = 0; // atk btn 0
+    controls[1].keys[9] = 1; // jmp btn 1
+    controls[1].keys[10] = 2; // def btn 2
+
+    uint8_t key_states[256];
+    std::memset(key_states, 'u', sizeof(key_states));
+    key_states['W'] = 'd';
+    key_states['D'] = 'd';
+    key_states['S'] = 'd';
+
+    joystick_slot_t joysticks[JOYSTICK_MAX_SLOTS]{};
+    joysticks[0].connected = 1;
+    joysticks[0].left = 1;
+    joysticks[0].buttons[1] = 1; // jump
+
+    int32_t slot_types[8] = { 1, 2, 0, 0, 0, 0, 0, 0 };
+    uint8_t net_local[8]{};
+    uint8_t packed[8]{};
+
+    input_dispatch_ctx_t ctx{};
+    ctx.slot_types = slot_types;
+    ctx.controls = controls;
+    ctx.key_states = key_states;
+    ctx.joysticks = joysticks;
+    ctx.record_replay = true;
+    ctx.net_active = true;
+    ctx.net_local_inputs = net_local;
+
+    // 1. clear_mode == 0 latches keyboard, joystick, replay bits & net_local_inputs
+    slot_dispatch_inputs_and_ai(&world, 0, ctx, packed);
+    assert(objs[0].click_up == 1 && objs[0].click_right == 1 && objs[0].click_attack == 1);
+    assert(objs[0].click_down == 0 && objs[0].click_left == 0 && objs[0].click_jump == 0 && objs[0].click_defend == 0);
+    assert(packed[0] == (0x80 | 0x10 | 0x08));
+    assert(net_local[0] == (0x80 | 0x10 | 0x08));
+    assert(objs[1].click_left == 1 && objs[1].click_jump == 1 && objs[1].click_attack == 0);
+    assert(packed[1] == (0x20 | 0x04));
+
+    // 2. clear_mode == 1 shifts holding_* = click_* without clearing click_*
+    key_states['W'] = 'u';
+    slot_dispatch_inputs_and_ai(&world, 1, ctx, packed);
+    assert(objs[0].holding_up == 1 && objs[0].click_up == 1);
+    assert(objs[1].holding_left == 1 && objs[1].click_left == 1);
+
+    // 3. playback_replay skips slots 0..7 but still dispatches world objects 10..399 (hit_Fa == 10)
+    auto proj_file = std::make_unique<file_t>();
+    std::memset(proj_file.get(), 0, sizeof(file_t));
+    proj_file->type = TYPE_ATTACK;
+    proj_file->frames[0].hit_Fa = 10;
+    world.is_object_exists[10] = 1;
+    objs[10].file = proj_file.get();
+    objs[10].frame_id1 = 0;
+    objs[10].x_velocity = 5.0;
+
+    key_states['W'] = 'u'; key_states['D'] = 'u'; key_states['S'] = 'u';
+    ctx.playback_replay = true;
+    slot_dispatch_inputs_and_ai(&world, 0, ctx, packed);
+    assert(objs[0].click_up == 1); // unchanged because playback skipped local slots
+    assert(std::fabs(objs[10].x_velocity - 6.1) < 1e-9); // +1.1 from hit_Fa == 10
+
+    std::cout << "    0x00419a60 keyboard, joystick, replay pack, clear_mode & world dispatch verified!" << std::endl;
+}
+
 int main()
 {
     std::cout << "=== Little Fighter 2 Entity Physics & State Machine Tests ===" << std::endl;
@@ -958,6 +1048,7 @@ int main()
     test_phase20_entity_core();
     test_phase20_opoint_and_hit_fa();
     test_phase21_22_pipeline();
+    test_slot_dispatch_inputs_and_ai_parity();
     std::cout << "[SUCCESS] All Entity Physics & Lifecycle tests passed with 100% precision!" << std::endl;
     return 0;
 }
