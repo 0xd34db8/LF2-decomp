@@ -23,14 +23,14 @@ Forensic decompilation and modern C++20 / SDL2 source lift of the original *Litt
 
 | Subsystem | Total | RAW | Compilable | Lifted | Verified | Progress |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `app` | 45 | 45 | 45 | 41 | 36 | 91.1% |
-| `audio` | 19 | 19 | 19 | 19 | 13 | 100.0% |
+| `app` | 45 | 45 | 45 | 41 | 37 | 91.1% |
+| `audio` | 19 | 19 | 19 | 19 | 19 | 100.0% |
 | `core` | 8 | 8 | 8 | 5 | 5 | 62.5% |
 | `data` | 25 | 25 | 25 | 25 | 25 | 100.0% |
-| `gameplay` | 38 | 38 | 38 | 38 | 37 | 100.0% |
+| `gameplay` | 38 | 38 | 38 | 38 | 38 | 100.0% |
 | `graphics` | 40 | 40 | 40 | 36 | 30 | 90.0% |
 | `net` | 8 | 8 | 8 | 8 | 8 | 100.0% |
-| **Total** | **183** | **183** | **183** | **172** | **154** | **94.0%** |
+| **Total** | **183** | **183** | **183** | **172** | **162** | **94.0%** |
 
 <sub>Game-code denominator: `183` verified `.text` procedures (`37` static `zlib 1.1.4` functions and `24` Win32 import thunks excluded).</sub>
 <!-- PROGRESS:END -->
