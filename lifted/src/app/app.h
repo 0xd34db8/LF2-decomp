@@ -12,6 +12,7 @@
 #include "entity.h"
 #include "dat_loader.h"
 #include "data/data_txt.h"
+#include "graphics/frame_debugger.h"
 #include "menu.h"
 #include "audio/audio.h"
 #include "app/hud_overlays.h"
@@ -283,6 +284,23 @@ public:
     uint64_t get_total_ticks() const { return m_total_ticks; }
     void request_quit() { m_running = false; }
 
+    // Battle scene visibility helpers (0x0041a5a0), notifications (0x004028a0) & dev frame debugger (0x004151d0)
+    static bool is_entity_visible(int32_t blink_time);
+    static bool is_shadow_visible(const object_t* obj);
+    void render_recording_notify();
+    void trigger_recording_notify(int32_t state, const std::string& filename = "");
+    int32_t get_recording_notify_state() const { return m_rec_notify_state; }
+    int32_t get_recording_notify_timer() const { return m_rec_notify_timer; }
+    const std::string& get_last_notify_text() const { return m_last_notify_text; }
+    uint32_t get_last_notify_bgr() const { return m_last_notify_bgr; }
+    int32_t get_volume_level() const { return m_volume_level; }
+    int32_t get_volume_display_timer() const { return m_volume_display_timer; }
+    void set_frame_debugger_active(bool active) { m_frame_debugger_active = active; }
+    bool is_frame_debugger_active() const { return m_frame_debugger_active; }
+    frame_debugger_state_t& get_frame_debugger_state() { return m_frame_dbg_state; }
+    void set_difficulty(int32_t diff) { m_difficulty = diff; }
+    int32_t get_difficulty() const { return m_difficulty; }
+
 private:
     void reset_input();
     void on_key_down(uint8_t vk);
@@ -423,9 +441,17 @@ private:
     background_t    m_default_arena_bg;
     int32_t         m_selected_bg_id{4}; // Default HK Coliseum (ID 4)
 
-    // Volume level (0..1000, step 50) & HUD display timer (0x004028A0)
+    // Volume level (0..1000, step 50), HUD display timer & recording notifications (0x004028A0)
     int32_t         m_volume_level{1000};
     int32_t         m_volume_display_timer{0};
+    int32_t         m_rec_notify_state{0};
+    int32_t         m_rec_notify_timer{0};
+    std::string     m_rec_notify_filename;
+    std::string     m_last_notify_text;
+    uint32_t        m_last_notify_bgr{0};
+    int32_t         m_difficulty{1}; // DAT_00450c30: 1=Normal, 0=Difficult, 2=Easy, -1=CRAZY!
+    bool            m_frame_debugger_active{false};
+    frame_debugger_state_t m_frame_dbg_state{};
 
     // Game mode managers (0x0041C920)
     stage_manager_t             m_stage_mgr;
