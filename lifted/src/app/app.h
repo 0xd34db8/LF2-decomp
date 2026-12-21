@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -153,6 +154,24 @@ struct char_slot_ui_t {
     uint32_t countdown_timer = 0; // timer ticks for countdown
 };
 
+// Rising-edge menu navigation triggers matching 0x00431b70 (DAT_004513a4..DAT_004513bc)
+struct menu_input_triggers_t {
+    bool up = false;
+    bool down = false;
+    bool right = false;
+    bool left = false;
+    bool attack = false;
+    bool jump = false;
+    bool defend = false;
+};
+
+// Character-select sub-phases (0x00429730)
+enum class char_select_phase_t : int32_t {
+    PLAYERS       = 0,
+    CPU_COUNT     = 1,
+    MATCH_OPTIONS = 2
+};
+
 // Application lifecycle and window/platform wrapper
 class app_t {
 public:
@@ -274,10 +293,46 @@ public:
     int16_t get_mouse_y() const { return m_mouse_y; }
     bool is_mouse_lbutton() const { return m_mouse_lbutton != 0; }
     bool is_mouse_rbutton() const { return m_mouse_rbutton != 0; }
+    bool is_mouse_lbutton_just_pressed() const { return m_mouse_lbutton != 0 && m_prev_mouse_lbutton == 0; }
+    void set_mouse_state(int16_t x, int16_t y, bool lbtn, bool rbtn = false) {
+        m_mouse_x = x;
+        m_mouse_y = y;
+        m_mouse_lbutton = lbtn ? 1 : 0;
+        m_mouse_rbutton = rbtn ? 1 : 0;
+    }
 
-    // Character-select card grid geometry & replay path helpers (0x00429730)
+    // Menu input/reset primitives (0x00431b70, 0x00431c70) & cursor/state accessors
+    void reset_input();
+    menu_input_triggers_t poll_menu_input();
+    const menu_input_triggers_t& get_menu_triggers() const { return m_menu_triggers; }
+    int32_t get_title_cursor() const { return m_title_cursor; }
+    int32_t get_mode_cursor() const { return m_mode_cursor; }
+
+    // Character-select card grid geometry, roster gating, arena/difficulty & stage selectors (0x00429730)
     static void get_charmenu_card_pos(int slot_idx, int32_t& out_x, int32_t& out_y);
     static std::string format_charmenu_replay_path(int mode, int stage);
+    static bool is_roster_entry_selectable(uint32_t char_id, bool lf2net_unlocked);
+    static const char* get_difficulty_name(int32_t diff);
+    int step_roster_index(int current_idx, int delta) const;
+    char_select_phase_t get_char_select_phase() const { return m_char_phase; }
+    int32_t get_selected_stage_choice() const { return m_selected_stage_choice; }
+    void set_selected_stage_choice(int32_t choice) { m_selected_stage_choice = std::clamp(choice, 0, 5); }
+    int32_t get_match_opt_cursor() const { return m_match_opt_cursor; }
+    std::vector<int32_t> get_selectable_bg_ids() const;
+    void cycle_difficulty(int32_t delta);
+    void cycle_arena_or_stage(int32_t delta);
+    const char_slot_ui_t& get_slot(int idx) const { return m_slots[std::clamp(idx, 0, 7)]; }
+    void start_demo_battle();
+
+    // Stage bounds, camera (0x0041b5d0), Survival & curtain (0x00437220) accessors
+    void apply_camera_and_stage_bounds();
+    int32_t get_stage_camera_bound() const { return m_stage_camera_bound; }
+    int32_t get_stage_player_x_bound() const { return m_stage_player_x_bound; }
+    bool is_stage_go_indicator_active() const { return m_stage_go_indicator; }
+    bool is_survival_stage() const { return m_is_survival_stage; }
+    bool is_curtain_active() const { return m_curtain_active; }
+    survival_manager_t& get_survival_manager() { return m_survival_mgr; }
+    const survival_manager_t& get_survival_manager() const { return m_survival_mgr; }
 
     // Frame statistics
     uint32_t get_frame_counter() const { return m_frame_counter; }
@@ -302,7 +357,6 @@ public:
     int32_t get_difficulty() const { return m_difficulty; }
 
 private:
-    void reset_input();
     void on_key_down(uint8_t vk);
     void on_key_up(uint8_t vk);
     uint8_t sdl_key_to_vk(SDL_Keycode key, SDL_Scancode scancode);
@@ -348,6 +402,9 @@ private:
     int16_t         m_mouse_y;
     int32_t         m_mouse_lbutton;
     int32_t         m_mouse_rbutton;
+    int32_t         m_prev_mouse_lbutton{0};
+    menu_input_triggers_t m_menu_triggers{};
+    int32_t         m_menu_join_latch[8]{};
 
     // Secret Cheat Code State Trackers
     uint8_t         m_cheat_lf2net;          // 0x00455471: 'd' when unlocked
@@ -371,6 +428,10 @@ private:
     char_slot_ui_t  m_slots[8];
     bool            m_modal_cpu_open{false};
     int             m_cpu_count{1};
+    char_select_phase_t m_char_phase{char_select_phase_t::PLAYERS};
+    int32_t         m_match_opt_cursor{0};      // 0=Fight, 1=Arena/Stage, 2=Difficulty, 3=Back
+    int32_t         m_selected_stage_choice{0}; // 0..4=Stage 1..5, 5=Survival Stage
+    int32_t         m_arena_choice_idx{0};      // 0=Random, 1..N=loaded arenas, last=99 Lee On Road
 
     app_control_config_t m_control_cfg;
     std::unique_ptr<options_ui_t> m_options_ui;
@@ -452,6 +513,17 @@ private:
     int32_t         m_difficulty{1}; // DAT_00450c30: 1=Normal, 0=Difficult, 2=Easy, -1=CRAZY!
     bool            m_frame_debugger_active{false};
     frame_debugger_state_t m_frame_dbg_state{};
+
+    // Stage/Survival sub-phase bounds (0x0041b5d0), overlays & curtain (0x00437220)
+    int32_t         m_camera_vx{0};             // DAT_00450bc8
+    int32_t         m_stage_camera_bound{0};    // DAT_00450bb0
+    int32_t         m_stage_player_x_bound{0};  // DAT_00450bb4
+    bool            m_stage_go_indicator{false};
+    int32_t         m_stage_go_blink{0};
+    int32_t         m_stage_banner_timer{0};
+    int32_t         m_stage_clear_timer{0};
+    bool            m_is_survival_stage{false};
+    bool            m_curtain_active{false};
 
     // Game mode managers (0x0041C920)
     stage_manager_t             m_stage_mgr;
