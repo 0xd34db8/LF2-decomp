@@ -22,27 +22,27 @@
 <rect x="206.42" y="124.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004242e0 — loading_progress_tick (verified)</title></rect>
 <rect x="13.00" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004246b0 — options_screen (verified)</title></rect>
 <rect x="51.68" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00429730 — charmenu_flow (verified)</title></rect>
-<rect x="90.37" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00432ab0 — tournament (verified)</title></rect>
-<rect x="129.05" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00434ab0 — tournament_2on2 (verified)</title></rect>
-<rect x="167.73" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00436fc0 — stage_advance (verified)</title></rect>
-<rect x="206.42" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00437220 — survival_curtain (verified)</title></rect>
-<rect x="13.00" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00437400 — spawn_unit (verified)</title></rect>
-<rect x="51.68" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00437860 — battle_status (verified)</title></rect>
-<rect x="90.37" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004389a0 — draw_select_rect (verified)</title></rect>
-<rect x="129.05" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00438ad0 — draw_border_rect (verified)</title></rect>
-<rect x="167.73" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00438b40 — battle_mode (verified)</title></rect>
-<rect x="206.42" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043a860 — battle_mode_hud (verified)</title></rect>
-<rect x="13.00" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043b3d0 — wndproc (verified)</title></rect>
-<rect x="59.42" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043bdd0 — create_window (verified)</title></rect>
-<rect x="105.84" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043cf40 — winmain (verified)</title></rect>
-<rect x="152.26" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043d230 — win32_message_pump (verified)</title></rect>
-<rect x="198.68" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043d2c0 — replay_pack_initial_state (verified)</title></rect>
-<rect x="13.00" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e8e0 — load_game_art_clear (verified)</title></rect>
-<rect x="59.42" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e940 — present_backbuffer (verified)</title></rect>
-<rect x="105.84" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e9a0 — game_mode_mgr (verified)</title></rect>
-<rect x="152.26" y="278.00" width="46.42" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00431b70 — menu_input (lifted)</title></rect>
-<rect x="198.68" y="278.00" width="46.42" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00431c70 — menu_reset (lifted)</title></rect>
-<rect x="13.00" y="316.50" width="46.42" height="38.50" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"><title>0x00431d10 — menu_main (lifted)</title></rect>
+<rect x="90.37" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00431b70 — menu_input (verified)</title></rect>
+<rect x="129.05" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00431c70 — menu_reset (verified)</title></rect>
+<rect x="167.73" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00431d10 — menu_main (verified)</title></rect>
+<rect x="206.42" y="162.50" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00432ab0 — tournament (verified)</title></rect>
+<rect x="13.00" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00434ab0 — tournament_2on2 (verified)</title></rect>
+<rect x="51.68" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00436fc0 — stage_advance (verified)</title></rect>
+<rect x="90.37" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00437220 — survival_curtain (verified)</title></rect>
+<rect x="129.05" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00437400 — spawn_unit (verified)</title></rect>
+<rect x="167.73" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00437860 — battle_status (verified)</title></rect>
+<rect x="206.42" y="201.00" width="38.68" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x004389a0 — draw_select_rect (verified)</title></rect>
+<rect x="13.00" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00438ad0 — draw_border_rect (verified)</title></rect>
+<rect x="59.42" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x00438b40 — battle_mode (verified)</title></rect>
+<rect x="105.84" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043a860 — battle_mode_hud (verified)</title></rect>
+<rect x="152.26" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043b3d0 — wndproc (verified)</title></rect>
+<rect x="198.68" y="239.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043bdd0 — create_window (verified)</title></rect>
+<rect x="13.00" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043cf40 — winmain (verified)</title></rect>
+<rect x="59.42" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043d230 — win32_message_pump (verified)</title></rect>
+<rect x="105.84" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043d2c0 — replay_pack_initial_state (verified)</title></rect>
+<rect x="152.26" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e8e0 — load_game_art_clear (verified)</title></rect>
+<rect x="198.68" y="278.00" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e940 — present_backbuffer (verified)</title></rect>
+<rect x="13.00" y="316.50" width="46.42" height="38.50" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"><title>0x0043e9a0 — game_mode_mgr (verified)</title></rect>
 <rect x="59.42" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x00423b00 — ad_banner_render (compilable)</title></rect>
 <rect x="105.84" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c4a0 — ad_banner_init (compilable)</title></rect>
 <rect x="152.26" y="316.50" width="46.42" height="38.50" fill="#d29922" stroke="#0d1117" stroke-width="0.5"><title>0x0043c690 — ad_info_reset (compilable)</title></rect>
@@ -245,9 +245,9 @@
 <rect x="596.00" y="438.00" width="240.00" height="14" fill="#2ea043"/>
 <text x="960.00" y="449.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="end">8/8 (100%)</text>
 <rect x="12.00" y="500.00" width="12.00" height="12.00" fill="#3fb950" stroke="#0d1117" stroke-width="0.5"/>
-<text x="30.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Verified (169)</text>
+<text x="30.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Verified (172)</text>
 <rect x="139.00" y="500.00" width="12.00" height="12.00" fill="#2ea043" stroke="#0d1117" stroke-width="0.5"/>
-<text x="157.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Lifted (3)</text>
+<text x="157.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Lifted (0)</text>
 <rect x="240.00" y="500.00" width="12.00" height="12.00" fill="#d29922" stroke="#0d1117" stroke-width="0.5"/>
 <text x="258.00" y="510.00" font-family="sans-serif" font-size="11" fill="#8b949e" text-anchor="start">Decompiled RAW/Compilable (366)</text>
 <rect x="477.50" y="500.00" width="12.00" height="12.00" fill="#6e7681" stroke="#0d1117" stroke-width="0.5"/>
