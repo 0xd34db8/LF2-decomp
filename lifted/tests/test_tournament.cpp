@@ -4,8 +4,13 @@
 #include <string>
 #include <algorithm>
 #include <ctime>
+#include "app/app.h"
 #include "app/tournament.h"
 #include "core/random.h"
+#include "data/cipher.h"
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 
 using namespace lf2;
 
@@ -324,7 +329,103 @@ void test_human_match_and_replay_filename() {
     std::cout << "    [PASS] Human match preserved exact survivor HP (342) and verified authentic replay filenames." << std::endl;
 }
 
-int main() {
+void test_app_tournament_scene_and_match_handoff() {
+    std::cout << "[+] Testing app_t Tournament scene handoff & survivor HP persistence..." << std::endl;
+    const auto orig_cwd = std::filesystem::current_path();
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    const std::string tmp_davis = "tmp_trn_davis.dat";
+    const std::string tmp_bg    = "tmp_trn_bg.dat";
+    const std::string tmp_stg   = "tmp_trn_stg.dat";
+    const std::string tmp_data  = "tmp_trn_data.txt";
+    auto write_enc = [](const std::string& path, const std::string& plain) {
+        auto enc = cipher_t::encrypt(plain);
+        std::ofstream out(path, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+    write_enc(tmp_davis, "<bmp_begin>\nname: Davis\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bg, "name: TrnArena\nwidth: 1400 zboundary: 320 480\nlayer:\n bg\\test.bmp\n width: 800 x: 0 y: 0\nlayer_end\n");
+    write_enc(tmp_stg, "<stage> id: 0\n  <phase> bound: 1000\n    id: 11 times: 1\n  <phase_end>\n<stage_end>\n");
+    {
+        std::ofstream mf(tmp_data);
+        mf << "<object>\nid: 11 type: 0 file: " << tmp_davis << "\n<object_end>\n"
+           << "<background>\nid: 4 file: " << tmp_bg << "\n<background_end>\n";
+    }
+
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+
+    // Enter 1on1 Tournament from MODE_SELECT
+    app.change_scene(scene_t::MODE_SELECT);
+    app.reset_input();
+    app.set_mouse_state(320, 202 + MODE_1ON1 * 28 + 10, true);
+    app.update();
+    assert(app.get_scene() == scene_t::TOURNAMENT);
+    assert(app.get_tournament_manager().get_state() == tournament_state_t::SELECT);
+    app.render();
+
+    // Configure all slots explicitly (slot 0 Human Davis, slots 1..7 CPU Davis)
+    auto& tm = app.get_tournament_manager();
+    tm.set_contestant(0, DAVIS_DAT, tournament_controller_t::HUMAN, false, "HeroP1");
+    for (uint32_t i = 1; i < 8; ++i) {
+        tm.set_contestant(i, DAVIS_DAT, tournament_controller_t::COMPUTER, false, "CPU" + std::to_string(i));
+    }
+    tm.set_state(tournament_state_t::LADDER);
+    app.render();
+
+    // Step until Human match hands off to LOADING -> BATTLE
+    bool entered_battle = false;
+    for (int step = 0; step < 8 && !entered_battle; ++step) {
+        assert(app.step_tournament_next_match());
+        if (app.get_scene() == scene_t::LOADING) {
+            entered_battle = true;
+        }
+    }
+    assert(entered_battle && app.has_active_tournament_match());
+    app.update(); // LOADING -> BATTLE
+    assert(app.get_scene() == scene_t::BATTLE);
+
+    // Finish the human match with survivor HP = 321 on team 1
+    global_t& w = app.get_world();
+    w.objects[0]->hp = 321;
+    w.objects[0]->dark_hp = 321;
+    w.objects[1]->hp = 0;
+    app.set_round_counter(349);
+    app.step_battle_frame(); // crosses > 349 -> returns to TOURNAMENT with survivor HP persisted!
+    assert(app.get_scene() == scene_t::TOURNAMENT);
+    assert(!app.has_active_tournament_match());
+    assert(tm.get_contestant(0).hp == 321);
+
+    // Complete remaining matches -> Champion podium (VICTORY)
+    for (int step = 0; step < 16 && !tm.is_tournament_finished(); ++step) {
+        app.step_tournament_next_match();
+        if (app.get_scene() == scene_t::LOADING) {
+            app.update();
+            app.get_world().objects[0]->hp = 290;
+            app.get_world().objects[1]->hp = 0;
+            app.set_round_counter(349);
+            app.step_battle_frame();
+        }
+    }
+    assert(tm.is_tournament_finished());
+    assert(tm.get_state() == tournament_state_t::VICTORY);
+    app.render();
+
+    app.shutdown();
+    std::remove(tmp_davis.c_str());
+    std::remove(tmp_bg.c_str());
+    std::remove(tmp_stg.c_str());
+    std::remove(tmp_data.c_str());
+    std::error_code cwd_ec;
+    std::filesystem::current_path(orig_cwd, cwd_ec);
+    std::cout << "    [PASS] Tournament scene, human match handoff, survivor HP (321) & podium verified." << std::endl;
+}
+
+int main(int argc, char* argv[]) {
+    (void)argc;
+    (void)argv;
     std::cout << "=== Little Fighter 2 Tournament & Championship Engine Verification ===" << std::endl;
 
     test_initialization();
@@ -335,6 +436,7 @@ int main() {
     test_full_8_bracket_progression();
     test_2on2_tournament_mode();
     test_human_match_and_replay_filename();
+    test_app_tournament_scene_and_match_handoff();
 
     std::cout << "\n[SUCCESS] All Tournament Subsystem Tests Passed (100% 1:1 Parity With 0x00432AB0)!" << std::endl;
     return 0;

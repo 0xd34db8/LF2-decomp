@@ -1,11 +1,15 @@
+#include "app/app.h"
 #include "app/battle.h"
 #include "app/hud_overlays.h"
 #include "core/file.h"
 #include "core/random.h"
+#include "data/cipher.h"
 #include "gameplay/entity.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -353,6 +357,89 @@ static void test_battle_mode_hud_and_reserve_spawner() {
     std::cout << "    [PASSED] Battle HUD tally, reserve spawner & formation formatter verified 100%.\n";
 }
 
+static void test_app_battle_setup_and_live_spawner() {
+    std::cout << "[+] Running Test 8: app_t Battle Setup & Live Reserve Spawner...\n";
+    const auto orig_cwd = std::filesystem::current_path();
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    const std::string tmp_davis  = "tmp_btl_davis.dat";
+    const std::string tmp_bandit = "tmp_btl_bandit.dat";
+    const std::string tmp_knight = "tmp_btl_knight.dat";
+    const std::string tmp_bg     = "tmp_btl_bg.dat";
+    const std::string tmp_stg    = "tmp_btl_stg.dat";
+    const std::string tmp_data   = "tmp_btl_data.txt";
+    auto write_enc = [](const std::string& path, const std::string& plain) {
+        auto enc = cipher_t::encrypt(plain);
+        std::ofstream out(path, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+    write_enc(tmp_davis,  "<bmp_begin>\nname: Davis\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bandit, "<bmp_begin>\nname: Bandit\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_knight, "<bmp_begin>\nname: Knight\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bg, "name: BtlArena\nwidth: 1600 zboundary: 320 480\nlayer:\n bg\\test.bmp\n width: 800 x: 0 y: 0\nlayer_end\n");
+    write_enc(tmp_stg, "<stage> id: 0\n  <phase> bound: 1000\n    id: 30 times: 1\n  <phase_end>\n<stage_end>\n");
+    {
+        std::ofstream mf(tmp_data);
+        mf << "<object>\n"
+           << "id: 11 type: 0 file: " << tmp_davis << "\n"
+           << "id: 30 type: 0 file: " << tmp_bandit << "\n"
+           << "id: 37 type: 0 file: " << tmp_knight << "\n"
+           << "<object_end>\n"
+           << "<background>\nid: 4 file: " << tmp_bg << "\n<background_end>\n";
+    }
+
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+
+    // Enter BATTLE_SETUP, configure Zero + custom troop counts (Team 1: 1 Bandit; Team 2: 1 Knight)
+    app.enter_battle_setup();
+    assert(app.get_scene() == scene_t::BATTLE_SETUP);
+    app.apply_battle_setup_preset(0, 0, 0, 150);
+    app.apply_battle_setup_preset(1, 0, 0, 100);
+    app.adjust_battle_unit_count(0, 0, 1); // Bandit slot 0 -> 1 reserve
+    app.adjust_battle_unit_count(1, 7, 1); // Knight slot 7 -> 1 reserve
+    app.render();
+
+    app.set_selected_bg_id(4);
+    app.set_slot_config(0, true, true, 1, 1);
+    app.change_scene(scene_t::LOADING);
+    app.update();
+    assert(app.get_scene() == scene_t::BATTLE);
+
+    // Step frame -> live render_battle_mode_hud spawns Bandit (team 1) and Knight (team 2) into slots 20..399
+    app.step_battle_frame();
+    global_t& w = app.get_world();
+    int32_t t1_slot = -1, t2_slot = -1;
+    for (uint32_t i = 20; i < MAX_OBJECTS; ++i) {
+        if (w.is_object_exists[i] && w.objects[i]) {
+            if (w.objects[i]->player_index == 1 && w.objects[i]->team == 1) t1_slot = static_cast<int32_t>(i);
+            if (w.objects[i]->player_index == 2 && w.objects[i]->team == 2) t2_slot = static_cast<int32_t>(i);
+        }
+    }
+    assert(t1_slot >= 20 && t2_slot >= 20);
+    app.render();
+
+    // Kill Team 2 Knight -> Die counter increments & battle_over triggers round completion
+    w.objects[t2_slot]->hp = 0;
+    app.step_battle_frame();
+    assert(app.get_battle_hud_context().team2_kills_or_deaths >= 1);
+    assert(app.get_battle_hud_context().battle_over == 1);
+    assert(app.get_round_counter() >= 1);
+
+    app.shutdown();
+    std::remove(tmp_davis.c_str());
+    std::remove(tmp_bandit.c_str());
+    std::remove(tmp_knight.c_str());
+    std::remove(tmp_bg.c_str());
+    std::remove(tmp_stg.c_str());
+    std::remove(tmp_data.c_str());
+    std::error_code cwd_ec;
+    std::filesystem::current_path(orig_cwd, cwd_ec);
+    std::cout << "    [PASSED] Battle Setup, live reserve spawner, Die counter & battle_over verified.\n";
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -365,8 +452,9 @@ int main(int argc, char* argv[]) {
     test_skirmish_annihilation_victory();
     test_hud_and_replay_formatting();
     test_battle_mode_hud_and_reserve_spawner();
+    test_app_battle_setup_and_live_spawner();
 
-    std::cout << "\n[SUCCESS] All 7 Battle Mode test suites passed with 100% precision!\n";
+    std::cout << "\n[SUCCESS] All 8 Battle Mode test suites passed with 100% precision!\n";
     return 0;
 }
 

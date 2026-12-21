@@ -2,8 +2,13 @@
 #include <cassert>
 #include <cstring>
 #include <cstdio>
+#include "app/app.h"
+#include "core/random.h"
 #include "core/replay.h"
 #include "core/file.h"
+#include "data/cipher.h"
+#include <filesystem>
+#include <fstream>
 
 using namespace lf2;
 
@@ -435,6 +440,112 @@ void test_replay_pack_initial_state() {
     std::cout << "    Full 6.49 MB replay state pack verified 100%!" << std::endl;
 }
 
+void test_app_autorecord_browser_and_playback_roundtrip() {
+    std::cout << "[+] Testing app_t auto-record -> .lfr browser -> playback restore roundtrip..." << std::endl;
+    const auto orig_cwd = std::filesystem::current_path();
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    const std::string tmp_dir   = "tmp_replay_dir";
+    const std::string tmp_davis = "tmp_rpl_davis.dat";
+    const std::string tmp_bg    = "tmp_rpl_bg.dat";
+    const std::string tmp_stg   = "tmp_rpl_stg.dat";
+    const std::string tmp_data  = "tmp_rpl_data.txt";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+
+    auto write_enc = [](const std::string& path, const std::string& plain) {
+        auto enc = cipher_t::encrypt(plain);
+        std::ofstream out(path, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+    write_enc(tmp_davis, "<bmp_begin>\nname: Davis\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bg, "name: RplArena\nwidth: 1400 zboundary: 320 480\nlayer:\n bg\\test.bmp\n width: 800 x: 0 y: 0\nlayer_end\n");
+    write_enc(tmp_stg, "<stage> id: 0\n  <phase> bound: 1000\n    id: 11 times: 1\n  <phase_end>\n<stage_end>\n");
+    {
+        std::ofstream mf(tmp_data);
+        mf << "<object>\nid: 11 type: 0 file: " << tmp_davis << "\n<object_end>\n"
+           << "<background>\nid: 4 file: " << tmp_bg << "\n<background_end>\n";
+    }
+
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+    app.set_replay_dir(tmp_dir);
+
+    app_control_config_t cfg = app.get_control_config();
+    cfg.replay_mode = 1;
+    std::strcpy(cfg.profile_name, "RecAuthor");
+    std::strcpy(cfg.profile_info, "RecInfoTest");
+    std::strcpy(cfg.players[0].name, "RecP1");
+    app.set_control_config(cfg);
+
+    lf2_random_reset();
+    app.set_selected_mode(MODE_VS);
+    app.set_selected_bg_id(4);
+    app.set_difficulty(0); // Difficult
+    app.set_slot_config(0, true, true, 1, 1);
+    app.set_slot_config(1, true, false, 1, 2);
+    app.change_scene(scene_t::LOADING);
+    app.update(); // start_battle() auto-starts .lfr recording
+    assert(app.get_replay_recorder().is_recording());
+    app.step_battle_frame();
+    app.step_battle_frame();
+    app.get_world().objects[1]->hp = 0;
+    app.set_round_counter(100);
+    app.step_battle_frame(); // round_counter == 101 finishes & saves .lfr
+    assert(!app.get_replay_recorder().is_recording());
+
+    // Change local user config to confirm playback overrides & return_to_menu restores it
+    cfg.replay_mode = 0;
+    std::strcpy(cfg.profile_name, "OtherUser");
+    std::strcpy(cfg.players[0].name, "OtherP1");
+    app.set_control_config(cfg);
+    app.set_difficulty(2);
+    app.set_selected_bg_id(99);
+
+    // Enter REPLAY_BROWSER via MODE_SELECT
+    app.change_scene(scene_t::MODE_SELECT);
+    app.reset_input();
+    app.set_mouse_state(320, 202 + MODE_PLAYBACK * 28 + 10, true);
+    app.update();
+    assert(app.get_scene() == scene_t::REPLAY_BROWSER);
+    assert(app.get_replay_files().size() == 1);
+    app.render();
+
+    // Launch playback via browser click/attack
+    app.reset_input();
+    app.send_vk_down(VK_LF2_RETURN);
+    app.update();
+    assert(app.get_scene() == scene_t::BATTLE);
+    assert(app.get_difficulty() == 0);
+    assert(app.get_background().id == 4 && app.get_background().name == "RplArena");
+    assert(app.get_replay_author() == "RecAuthor");
+    assert(app.get_replay_info() == "RecInfoTest");
+    assert(std::string(app.get_control_config().players[0].name) == "RecP1");
+    app.render();
+    app.step_battle_frame();
+
+    // Exiting playback restores user's backed-up settings
+    app.reset_input();
+    app.send_vk_down(VK_LF2_ESCAPE);
+    app.update();
+    assert(app.get_scene() == scene_t::MODE_SELECT);
+    assert(app.get_difficulty() == 2);
+    assert(std::string(app.get_control_config().profile_name) == "OtherUser");
+    assert(std::string(app.get_control_config().players[0].name) == "OtherP1");
+
+    app.shutdown();
+    std::filesystem::remove_all(tmp_dir, ec);
+    std::remove(tmp_davis.c_str());
+    std::remove(tmp_bg.c_str());
+    std::remove(tmp_stg.c_str());
+    std::remove(tmp_data.c_str());
+    std::error_code cwd_ec;
+    std::filesystem::current_path(orig_cwd, cwd_ec);
+    std::cout << "    app_t auto-record -> browser -> playback restore verified 100%!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -448,6 +559,7 @@ int main(int argc, char* argv[]) {
     test_authentic_10byte_replay_and_backup();
     test_replay_buffer_slot_free();
     test_replay_pack_initial_state();
+    test_app_autorecord_browser_and_playback_roundtrip();
 
     std::cout << "[SUCCESS] All Replay & Save System tests passed with 100% precision!" << std::endl;
     return 0;

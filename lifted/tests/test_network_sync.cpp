@@ -4,6 +4,7 @@
 #include <thread>
 #include <chrono>
 
+#include "app/app.h"
 #include "net/network.h"
 #include "core/random.h"
 
@@ -516,6 +517,83 @@ void test_handshake_codec_async_accept_and_exit() {
     std::cout << "    Live FD_ACCEPT handshake, PRNG sync, and close_and_exit banner verified 100%!" << std::endl;
 }
 
+void test_app_net_lobby_handshake_and_exit() {
+    std::cout << "[+] Testing app_t Net Lobby (IP typing, loopback handshake, PRNG sync & EXIT)..." << std::endl;
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+
+    app_t host_app;
+    app_t client_app;
+    assert(host_app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+    assert(client_app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    // Title -> Network Game (row 1) -> NET_LOBBY
+    host_app.change_scene(scene_t::TITLE);
+    host_app.reset_input();
+    host_app.set_mouse_state(320, 216 + 32 + 10, true);
+    host_app.update();
+    assert(host_app.get_scene() == scene_t::NET_LOBBY);
+    assert(!host_app.get_net_local_ip().empty());
+    host_app.render();
+
+    // Test IP typing via on_key_down -> net_lobby_key_msg
+    client_app.enter_net_lobby();
+    client_app.reset_input();
+    client_app.send_vk_down(VK_LF2_DOWN); client_app.update();
+    client_app.send_vk_up(VK_LF2_DOWN);   client_app.update();
+    client_app.send_vk_down(VK_LF2_RETURN); client_app.update();
+    assert(client_app.get_net_lobby_state() == net_lobby_state_t::CLIENT_IP_INPUT);
+    client_app.send_vk_down('1');
+    client_app.send_vk_down('2');
+    client_app.send_vk_down('7');
+    assert(std::string(client_app.get_net_lobby_input().text) == "127");
+    client_app.render();
+
+    // Live loopback handshake on ephemeral port
+    uint16_t port = 12365;
+    bool hosting = false;
+    for (int i = 0; i < 10; ++i) {
+        if (host_app.net_lobby_start_host(static_cast<uint16_t>(port + i))) {
+            port = static_cast<uint16_t>(port + i);
+            hosting = true;
+            break;
+        }
+    }
+    assert(hosting);
+    host_app.render();
+
+    bool client_ok = false;
+    std::thread client_thread([&]() {
+        client_ok = client_app.net_lobby_connect_client("127.0.0.1", port);
+    });
+
+    bool host_ok = false;
+    for (int tries = 0; tries < 200 && !host_ok; ++tries) {
+        host_ok = host_app.net_lobby_poll_host_accept();
+        if (!host_ok) SDL_Delay(5);
+    }
+    client_thread.join();
+
+    assert(host_ok && client_ok);
+    assert(host_app.get_scene() == scene_t::MODE_SELECT);
+    assert(client_app.get_scene() == scene_t::MODE_SELECT);
+    assert(host_app.get_net_session().connected_flag == 1);
+    assert(client_app.get_net_session().connected_flag == 1);
+
+    // Graceful disconnect sends "Client want to EXIT." and returns to TITLE
+    client_app.net_lobby_cancel_and_exit();
+    assert(client_app.get_scene() == scene_t::TITLE);
+    char exit_buf[64]{};
+    SDL_Delay(20);
+    int r = host_app.get_owned_network_manager().receive_raw(exit_buf, sizeof(exit_buf) - 1);
+    assert(r >= 20 && std::strncmp(exit_buf, "Client want to EXIT.", 20) == 0);
+    host_app.net_lobby_cancel_and_exit();
+    assert(host_app.get_scene() == scene_t::TITLE);
+
+    client_app.shutdown();
+    host_app.shutdown();
+    std::cout << "    app_t Net Lobby handshake, IP typing & EXIT banner verified!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -528,6 +606,7 @@ int main(int argc, char* argv[]) {
     test_ipv4_filter_and_adapter_selection();
     test_lobby_input_state_machine();
     test_handshake_codec_async_accept_and_exit();
+    test_app_net_lobby_handshake_and_exit();
 
     std::cout << "[SUCCESS] All Network Sync & Lockstep Protocol tests passed with 100% precision!" << std::endl;
     return 0;
