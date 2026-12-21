@@ -146,8 +146,53 @@ struct replay_initial_state_t {
     int32_t                    stage_seed{0};
 };
 
+// Unpacked initial state descriptor for replay_unpack_initial_state (mirrors 0x0043DFA0)
+struct replay_unpacked_slot_t {
+    int32_t exists{0};
+    int32_t team{0};
+    int32_t char_id{0};
+    int32_t blink_time{0};
+    int32_t x{0};
+    int32_t y{0};
+    int32_t z{0};
+    int32_t mp{0};
+    int32_t owner{0};
+    int32_t max_hp{0};
+    int32_t transformed_to_id{-1};
+    int32_t player_index{0};
+    int32_t armor_multiplier{0};
+};
+
+struct replay_unpacked_state_t {
+    int32_t                    difficulty{1};
+    int32_t                    stage_number{0};
+    int32_t                    unlock_chars{0};
+    int32_t                    unlock_fkeys{0};
+    int32_t                    game_mode{0};
+    int32_t                    bg_id{0};
+    int32_t                    data_crc{0};
+    int32_t                    version_code{0};
+    std::array<std::string, 8> player_names{};
+    std::string                author_name;
+    std::string                info_text;
+    std::string                password_header;
+    std::string                bgm_path;
+    replay_unpacked_slot_t     slots[18]{};
+    std::array<int32_t, 22>    troop_active{};
+    std::array<int32_t, 22>    troop_max{};
+    std::array<int32_t, 22>    troop_reserve{};
+    std::array<int32_t, 22>    troop_cap{};
+    int32_t                    prng_index{0};
+    uint8_t                    prng_table_3001[3001]{};
+    std::array<int32_t, 10>    stage_random_fighters{};
+    int32_t                    stage_random_extra{0};
+    int32_t                    stage_seed{0};
+};
+
 // 1:1 Parity with 0x0043D2C0: Allocate 6.49 MB replay block and pack initial match state
 bool replay_pack_initial_state(std::vector<uint8_t>& out_block, const replay_initial_state_t& state);
+// Unpacks a 6.49 MB replay block mirroring 0x0043DFA0 byte offsets
+bool replay_unpack_initial_state(const std::vector<uint8_t>& block, replay_unpacked_state_t& out_state);
 
 // 1:1 Parity with 0x0043DD60 & 0x0043E620 secondary obfuscation cipher
 void replay_cipher_encrypt(uint8_t* buffer, size_t size);
@@ -166,6 +211,7 @@ public:
     bool start_recording(const replay_header_t& header, const std::string& filepath, bool compress = true);
     void record_frame(const uint8_t player_inputs[8], uint8_t control_flags = 0);
     bool start_authentic_recording(int32_t difficulty, int32_t game_mode, int32_t unlock_chars, int32_t unlock_fkeys, const std::string& filepath);
+    bool start_authentic_recording_with_state(const replay_initial_state_t& state, const std::string& filepath);
     bool record_frame_10(const replay_frame_10_t& rec, int32_t active_hp_sum);
     bool finish_recording();
     void cancel_recording();

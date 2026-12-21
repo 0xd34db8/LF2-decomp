@@ -11,6 +11,7 @@
 #include <cstring>
 #include <algorithm>
 #include <filesystem>
+#include <chrono>
 
 namespace lf2 {
 
@@ -642,6 +643,13 @@ uint8_t app_t::sdl_key_to_vk(SDL_Keycode key, SDL_Scancode scancode) {
 void app_t::on_key_down(uint8_t vk) {
     m_key_states[vk] = 'd';
 
+    // Forward keystrokes to IP input widget when active in Net Lobby (0x004031d0)
+    if (m_scene == scene_t::NET_LOBBY &&
+        m_net_lobby_state == net_lobby_state_t::CLIENT_IP_INPUT &&
+        m_net_lobby_input.active != 0) {
+        net_lobby_key_msg(&m_net_lobby_input, vk);
+    }
+
     // Secret Cheat Code 1: "lf2.net"
     switch (m_cheat_lf2net_idx) {
     case 0: if (vk == 'L') m_cheat_lf2net_idx = 1; break;
@@ -885,6 +893,8 @@ void app_t::update_title() {
         play_ui_sound(SOUND_OK);
         if (m_title_cursor == 0) {
             change_scene(scene_t::MODE_SELECT);
+        } else if (m_title_cursor == 1) {
+            enter_net_lobby();
         } else if (m_title_cursor == 2) {
             change_scene(scene_t::OPTIONS);
             if (m_options_ui) {
@@ -994,6 +1004,10 @@ void app_t::update_mode_select() {
             change_scene(scene_t::TITLE);
         } else if (m_mode_cursor == MODE_DEMO) {
             start_demo_battle();
+        } else if (m_mode_cursor == MODE_1ON1 || m_mode_cursor == MODE_2ON2) {
+            enter_tournament_scene(static_cast<game_mode_t>(m_mode_cursor));
+        } else if (m_mode_cursor == MODE_PLAYBACK) {
+            enter_replay_browser();
         } else {
             m_selected_mode = static_cast<game_mode_t>(m_mode_cursor);
             change_scene(scene_t::CHAR_SELECT);
@@ -1237,9 +1251,13 @@ void app_t::update_char_select() {
                 }
             }
             m_modal_cpu_open = false;
-            m_char_phase = char_select_phase_t::MATCH_OPTIONS;
-            m_match_opt_cursor = 0;
             play_ui_sound(SOUND_PASS);
+            if (m_selected_mode == MODE_BATTLE) {
+                enter_battle_setup();
+            } else {
+                m_char_phase = char_select_phase_t::MATCH_OPTIONS;
+                m_match_opt_cursor = 0;
+            }
             return;
         }
 
@@ -1778,6 +1796,11 @@ void app_t::start_battle() {
         fighter->max_hp = 500;
         fighter->mp = 500;
         fighter->invincible_time = 75;
+        if ((m_selected_mode == MODE_1ON1 || m_selected_mode == MODE_2ON2) && m_tournament_has_active_match) {
+            const int32_t carried = std::clamp(m_tournament_slot_hp[i], 1, 500);
+            fighter->hp = carried;
+            fighter->dark_hp = carried;
+        }
 
         if (m_selected_mode == MODE_STAGE) {
             fighter->x = 50 + lf2_random(0xdf + static_cast<uint32_t>(i), 30);
@@ -1857,17 +1880,72 @@ void app_t::start_battle() {
             get_bgm_manager().play_track(BGM_TRACK_RANDOM);
         }
         if (m_selected_mode == MODE_BATTLE) {
+            std::memset(m_battle_troop_death_counted, 0, sizeof(m_battle_troop_death_counted));
+            if (m_battle_hud_ctx.slot_count == 0) {
+                apply_battle_setup_preset(0, 1, 1, 100);
+                apply_battle_setup_preset(1, 1, 1, 100);
+            }
+            m_battle_hud_ctx.file_templates = m_loaded_files;
+            m_battle_hud_ctx.file_count = static_cast<int32_t>(m_loaded_file_count);
+            m_battle_hud_ctx.bg_width = m_background.width;
+            m_battle_hud_ctx.bg_zmin = m_background.zboundary_min;
+            m_battle_hud_ctx.bg_zmax = m_background.zboundary_max;
+            m_battle_hud_ctx.team1_kills_or_deaths = 0;
+            m_battle_hud_ctx.team2_kills_or_deaths = 0;
+            m_battle_hud_ctx.battle_over = 0;
+            m_last_battle_hud = battle_hud_result_t{};
+
             m_battle_mgr.reset();
             battle_army_t army1;
             army1.army_id = 0;
             army1.team_id = 1;
-            apply_authentic_battle_preset(army1, 0, 3);
+            apply_authentic_battle_preset(army1, std::max(0, m_battle_hud_ctx.team1_formation),
+                                          m_battle_hud_ctx.team1_ratio_mode + 1);
             m_battle_mgr.add_army(army1);
             battle_army_t army2;
             army2.army_id = 1;
             army2.team_id = 2;
-            apply_authentic_battle_preset(army2, 1, 3);
+            apply_authentic_battle_preset(army2, std::max(0, m_battle_hud_ctx.team2_formation),
+                                          m_battle_hud_ctx.team2_ratio_mode + 1);
             m_battle_mgr.add_army(army2);
+        }
+    }
+
+    // Auto-record replay when control.txt replay_mode is enabled (0x0043d2c0)
+    if (!m_has_playback_replay && m_control_cfg.replay_mode != 0 && m_selected_mode != MODE_DEMO) {
+        replay_initial_state_t init_st{};
+        init_st.game_mode = static_cast<int32_t>(m_selected_mode);
+        init_st.difficulty = m_difficulty;
+        init_st.stage_number = static_cast<int32_t>(m_stage_mgr.get_current_stage_id());
+        init_st.unlock_chars = (m_cheat_lf2net == 'd') ? 1 : 0;
+        init_st.unlock_fkeys = (m_cheat_herofighter == 'd') ? 1 : 0;
+        init_st.bg_id = m_background.id;
+        init_st.data_crc = m_data_crc;
+        init_st.version_code = static_cast<int32_t>(m_net_version);
+        for (int p = 0; p < 4; ++p) {
+            init_st.player_names[static_cast<size_t>(p)] = m_control_cfg.players[p].name;
+        }
+        init_st.author_name = m_control_cfg.profile_name;
+        init_st.info_text = m_control_cfg.profile_info;
+        init_st.password_header = m_control_cfg.profile_email;
+        init_st.bgm_path = get_bgm_manager().get_current_track_path();
+        init_st.is_object_exists = m_world.is_object_exists;
+        init_st.objects = m_world.objects;
+        init_st.troop_reserve = m_battle_hud_ctx.reserve_counts;
+        init_st.troop_cap = m_battle_hud_ctx.active_caps;
+        init_st.prng_index = static_cast<int32_t>(lf2_random_get_index());
+        std::string fn;
+        if (m_selected_mode == MODE_1ON1 || m_selected_mode == MODE_2ON2) {
+            fn = m_tournament_mgr.generate_replay_filename(m_tournament_mgr.get_current_round());
+        } else if (m_selected_mode == MODE_BATTLE) {
+            fn = format_current_battle_replay_filename();
+        } else {
+            fn = replay_recorder_t::generate_filename(static_cast<int>(m_selected_mode),
+                                                      m_selected_stage_choice);
+        }
+        std::filesystem::path full_path = std::filesystem::path(m_replay_dir) / fn;
+        if (m_replay_recorder.start_authentic_recording_with_state(init_st, full_path.string())) {
+            trigger_recording_notify(1, fn);
         }
     }
 }
@@ -1882,6 +1960,25 @@ void app_t::return_to_menu() {
     if (m_replay_player.is_open()) {
         m_replay_player.close();
     }
+    if (m_replay_backup.active) {
+        m_difficulty = m_replay_backup.difficulty;
+        m_cheat_lf2net = (m_replay_backup.unlock_chars != 0) ? 'd' : 'u';
+        m_cheat_herofighter = (m_replay_backup.unlock_fkeys != 0) ? 'd' : 'u';
+        for (int p = 0; p < 4; ++p) {
+            std::strncpy(m_control_cfg.players[p].name,
+                         m_replay_backup.player_names[static_cast<size_t>(p)].c_str(), 15);
+            m_control_cfg.players[p].name[15] = '\0';
+        }
+        std::strncpy(m_control_cfg.profile_name, m_replay_backup.profile_name.c_str(), 63);
+        m_control_cfg.profile_name[63] = '\0';
+        std::strncpy(m_control_cfg.profile_info, m_replay_backup.profile_info.c_str(), 63);
+        m_control_cfg.profile_info[63] = '\0';
+        std::strncpy(m_control_cfg.profile_email, m_replay_backup.profile_email.c_str(), 63);
+        m_control_cfg.profile_email[63] = '\0';
+        m_replay_backup.active = false;
+    }
+    m_replay_author.clear();
+    m_replay_info.clear();
     m_has_playback_replay = false;
     m_in_battle = false;
     if (!m_manifest_loaded) {
@@ -2503,6 +2600,15 @@ void app_t::step_battle_frame() {
                 }
                 play_ui_sound(SOUND_END);
             }
+        } else if (m_selected_mode == MODE_BATTLE && m_battle_hud_ctx.battle_over != 0) {
+            const int32_t t1_tot = m_last_battle_hud.team1_men + m_last_battle_hud.team1_reserve_total;
+            const int32_t t2_tot = m_last_battle_hud.team2_men + m_last_battle_hud.team2_reserve_total;
+            m_winning_team = (t1_tot > 0 && t2_tot == 0) ? 1 : ((t2_tot > 0 && t1_tot == 0) ? 2 : -1);
+            m_round_counter++;
+            if (m_round_counter == 80) {
+                m_fast_forward = false;
+                play_ui_sound(SOUND_END);
+            }
         } else if (m_selected_mode != MODE_1ON1 && m_selected_mode != MODE_2ON2) {
             m_winning_team = -1;
         }
@@ -2572,6 +2678,30 @@ void app_t::step_battle_frame() {
             m_replay_player.close();
             m_has_playback_replay = false;
             m_selected_mode = MODE_PLAYBACK;
+        }
+        if ((m_selected_mode == MODE_1ON1 || m_selected_mode == MODE_2ON2) && m_tournament_has_active_match) {
+            const int32_t winner_team = (m_winning_team == 2) ? 2 : 1;
+            const auto& win_slots = (winner_team == 1) ? m_tournament_match.team1_slots : m_tournament_match.team2_slots;
+            std::vector<int32_t> survivor_hps;
+            for (size_t k = 0; k < win_slots.size(); ++k) {
+                int32_t hp_val = 100;
+                for (uint32_t o = 0; o < 8; ++o) {
+                    if (m_world.is_object_exists[o] && m_world.objects[o] &&
+                        m_world.objects[o]->owner == static_cast<int32_t>((winner_team == 1) ? k : (m_tournament_match.team1_slots.size() + k))) {
+                        hp_val = std::max<int32_t>(1, m_world.objects[o]->hp);
+                        break;
+                    }
+                }
+                survivor_hps.push_back(hp_val);
+            }
+            m_tournament_mgr.complete_human_match(m_tournament_match, winner_team, survivor_hps);
+            m_tournament_has_active_match = false;
+            m_tournament_mgr.set_state(m_tournament_mgr.is_tournament_finished()
+                ? tournament_state_t::VICTORY
+                : tournament_state_t::LADDER);
+            m_in_battle = false;
+            change_scene(scene_t::TOURNAMENT);
+            return;
         }
         if (m_window) {
             return_to_menu();
@@ -2643,7 +2773,21 @@ void app_t::step_battle_frame() {
 
         if (obj->frame_id1 < MAX_FRAMES && obj->file->frames[obj->frame_id1].state == 9998) {
             m_world.is_object_exists[i] = 0;
+            m_battle_troop_death_counted[i] = false;
             continue;
+        }
+
+        if (m_selected_mode == MODE_BATTLE && i >= 20 && obj->file->type == TYPE_CHARACTER) {
+            if (obj->hp > 0) {
+                m_battle_troop_death_counted[i] = false;
+            } else if (!m_battle_troop_death_counted[i]) {
+                m_battle_troop_death_counted[i] = true;
+                if (obj->player_index == 1) {
+                    m_battle_hud_ctx.team1_kills_or_deaths++;
+                } else if (obj->player_index == 2) {
+                    m_battle_hud_ctx.team2_kills_or_deaths++;
+                }
+            }
         }
 
         if (obj->frame_id1 < MAX_FRAMES &&
@@ -3347,6 +3491,16 @@ void app_t::step_battle_frame() {
         trigger_recording_notify(2, m_rec_notify_filename);
     }
 
+    // 11b. Live Battle Mode Army HUD + Reserve Troop Spawner (0x0043a860)
+    if (m_selected_mode == MODE_BATTLE) {
+        m_battle_hud_ctx.file_templates = m_loaded_files;
+        m_battle_hud_ctx.file_count = static_cast<int32_t>(m_loaded_file_count);
+        m_battle_hud_ctx.bg_width = m_stage_loaded ? m_background.width : 1600;
+        m_battle_hud_ctx.bg_zmin = m_stage_loaded ? m_background.zboundary_min : 320;
+        m_battle_hud_ctx.bg_zmax = m_stage_loaded ? m_background.zboundary_max : 480;
+        m_last_battle_hud = render_battle_mode_hud(nullptr, &m_world, m_battle_hud_ctx);
+    }
+
     // 12. Update camera, stage bounds (0x0041b5d0) & flush spatialized battle sounds
     apply_camera_and_stage_bounds();
     get_audio_system().set_camera_x(m_camera.x);
@@ -3639,9 +3793,20 @@ void app_t::render_battle() {
 
     // 6. Replay playback HUD overlay (0x0041b390)
     if (m_has_playback_replay && m_hud_visible) {
+        const std::string& auth = !m_replay_author.empty() ? m_replay_author : std::string(m_control_cfg.profile_name);
+        const std::string& info = !m_replay_info.empty() ? m_replay_info : std::string(m_control_cfg.profile_info);
         render_replay_hud(&m_graphics, static_cast<int32_t>(m_selected_mode),
-                          static_cast<int32_t>(m_battle_elapsed), static_cast<int32_t>(m_battle_elapsed),
-                          m_control_cfg.profile_name, m_control_cfg.profile_info);
+                          static_cast<int32_t>(m_replay_player.get_total_frames()),
+                          static_cast<int32_t>(m_replay_player.get_current_frame()),
+                          auth, info);
+    }
+
+    // 6b. Live Battle Mode army counts & formation overlays (0x0043a860)
+    if (m_selected_mode == MODE_BATTLE) {
+        m_graphics.draw_text_opaque(m_last_battle_hud.team1_line, 10, 0x6e, 0, 0x00ffb294u, 1);
+        m_graphics.draw_text_opaque(m_last_battle_hud.team2_line, 0x1c2, 0x6e, 0, 0x00ada6ffu, 1);
+        m_graphics.draw_text(m_last_battle_hud.team1_formation_line, 10, 0x85, 255, 255, 255, 1, true);
+        m_graphics.draw_text(m_last_battle_hud.team2_formation_line, m_last_battle_hud.team2_formation_x, 0x85, 255, 255, 255, 1, true);
     }
 
     // 7. Post-round scoreboard (SCORE_BOARD1..4.bmp, WIN_ALIVE, WIN_DEAD, LOSE_DEAD)
@@ -3821,6 +3986,18 @@ void app_t::update() {
             m_options_ui->update(this);
         }
         break;
+    case scene_t::TOURNAMENT:
+        update_tournament();
+        break;
+    case scene_t::BATTLE_SETUP:
+        update_battle_setup();
+        break;
+    case scene_t::NET_LOBBY:
+        update_net_lobby();
+        break;
+    case scene_t::REPLAY_BROWSER:
+        update_replay_browser();
+        break;
     }
 
     std::memcpy(m_prev_key_states, m_key_states, sizeof(m_key_states));
@@ -3917,11 +4094,25 @@ void app_t::render() {
             m_options_ui->render(m_graphics, this);
         }
         break;
+    case scene_t::TOURNAMENT:
+        render_tournament();
+        break;
+    case scene_t::BATTLE_SETUP:
+        render_battle_setup();
+        break;
+    case scene_t::NET_LOBBY:
+        render_net_lobby();
+        break;
+    case scene_t::REPLAY_BROWSER:
+        render_replay_browser();
+        break;
     }
 
     render_recording_notify();
     if (m_scene == scene_t::TITLE || m_scene == scene_t::MODE_SELECT ||
-        m_scene == scene_t::CHAR_SELECT || m_scene == scene_t::OPTIONS) {
+        m_scene == scene_t::CHAR_SELECT || m_scene == scene_t::OPTIONS ||
+        m_scene == scene_t::TOURNAMENT || m_scene == scene_t::BATTLE_SETUP ||
+        m_scene == scene_t::NET_LOBBY || m_scene == scene_t::REPLAY_BROWSER) {
         SDL_Texture* cursor_tex = m_graphics.load_texture("LF2_CURSOR.bmp", true);
         if (cursor_tex) {
             const int32_t cx = std::min<int32_t>(m_mouse_x, 0x307);
@@ -3974,6 +4165,802 @@ options_ui_t* app_t::get_options_ui() {
         m_options_ui->init(this);
     }
     return m_options_ui.get();
+}
+
+// -----------------------------------------------------------------------------
+// Deliverable 1: 1on1 / 2on2 Championship Tournament Scene (0x00432ab0, 0x00434ab0)
+// -----------------------------------------------------------------------------
+void app_t::enter_tournament_scene(game_mode_t mode) {
+    m_selected_mode = (mode == MODE_2ON2) ? MODE_2ON2 : MODE_1ON1;
+    if (m_selected_mode == MODE_2ON2) {
+        m_tournament_mgr.init_2on2(8);
+    } else {
+        m_tournament_mgr.init(tournament_match_type_t::MATCH_1ON1, 8);
+    }
+    const auto& roster = get_game_roster();
+    m_tournament_mgr.set_contestant(0, 1, tournament_controller_t::HUMAN, false,
+                                    m_control_cfg.players[0].name[0] ? m_control_cfg.players[0].name : "P1");
+    for (uint32_t i = 1; i < m_tournament_mgr.get_contestant_count(); ++i) {
+        const size_t ridx = (i < roster.size()) ? i : 1;
+        m_tournament_mgr.set_contestant(i, -1, tournament_controller_t::COMPUTER, false,
+                                        roster[ridx].name);
+    }
+    m_tournament_mgr.set_state(tournament_state_t::SELECT);
+    m_tournament_cursor = 0;
+    m_tournament_has_active_match = false;
+    std::fill_n(m_tournament_slot_hp, 8, 500);
+    change_scene(scene_t::TOURNAMENT);
+}
+
+bool app_t::step_tournament_next_match() {
+    if (m_tournament_mgr.is_tournament_finished()) {
+        m_tournament_mgr.set_state(tournament_state_t::VICTORY);
+        return false;
+    }
+
+    if (!m_tournament_mgr.find_next_match(m_tournament_match)) {
+        m_tournament_mgr.set_state(tournament_state_t::VICTORY);
+        return false;
+    }
+
+    if (m_tournament_match.is_cpu_vs_cpu) {
+        m_tournament_mgr.simulate_cpu_match(m_tournament_match);
+        m_tournament_has_active_match = false;
+        m_tournament_mgr.set_state(m_tournament_mgr.is_tournament_finished()
+            ? tournament_state_t::VICTORY
+            : tournament_state_t::LADDER);
+        return true;
+    }
+
+    // Human match handoff -> configure slots and launch BATTLE preserving survivor HP
+    for (int i = 0; i < 8; ++i) {
+        m_slots[i].joined = false;
+        m_slots[i].is_ready = false;
+        m_slots[i].is_human = false;
+        m_tournament_slot_hp[i] = 500;
+    }
+    const auto& roster = get_game_roster();
+    auto find_roster_idx = [&](int32_t char_id) -> int {
+        for (size_t r = 1; r < roster.size(); ++r) {
+            if (static_cast<int32_t>(roster[r].id) == char_id) {
+                return static_cast<int>(r);
+            }
+        }
+        return 1;
+    };
+
+    int slot_out = 0;
+    for (int32_t tid : m_tournament_match.team1_slots) {
+        if (slot_out >= 8) break;
+        const auto& c = m_tournament_mgr.get_contestant(static_cast<uint32_t>(tid));
+        m_slots[slot_out].joined = true;
+        m_slots[slot_out].is_ready = true;
+        m_slots[slot_out].is_human = (c.controller == tournament_controller_t::HUMAN);
+        m_slots[slot_out].roster_idx = find_roster_idx(c.char_id);
+        m_slots[slot_out].team = 1;
+        m_tournament_slot_hp[slot_out] = std::clamp(c.hp, 1, 500);
+        slot_out++;
+    }
+    for (int32_t tid : m_tournament_match.team2_slots) {
+        if (slot_out >= 8) break;
+        const auto& c = m_tournament_mgr.get_contestant(static_cast<uint32_t>(tid));
+        m_slots[slot_out].joined = true;
+        m_slots[slot_out].is_ready = true;
+        m_slots[slot_out].is_human = (c.controller == tournament_controller_t::HUMAN);
+        m_slots[slot_out].roster_idx = find_roster_idx(c.char_id);
+        m_slots[slot_out].team = 2;
+        m_tournament_slot_hp[slot_out] = std::clamp(c.hp, 1, 500);
+        slot_out++;
+    }
+
+    m_tournament_has_active_match = true;
+    m_difficulty = static_cast<int32_t>(m_tournament_mgr.get_difficulty());
+    change_scene(scene_t::LOADING);
+    return true;
+}
+
+void app_t::update_tournament() {
+    const menu_input_triggers_t trig = poll_menu_input();
+    const auto st = m_tournament_mgr.get_state();
+
+    if (st == tournament_state_t::VICTORY) {
+        if (trig.attack || trig.defend || is_key_just_pressed(VK_LF2_ESCAPE) || is_mouse_lbutton_just_pressed()) {
+            play_ui_sound(SOUND_OK);
+            change_scene(scene_t::MODE_SELECT);
+        }
+        return;
+    }
+
+    if (st == tournament_state_t::SELECT) {
+        const auto& roster = get_game_roster();
+        if (trig.up || is_any_player_key_just_pressed(ctrl_action_t::UP)) {
+            m_tournament_cursor = (m_tournament_cursor + 8) % 9;
+            play_ui_sound(SOUND_OK);
+        } else if (trig.down || is_any_player_key_just_pressed(ctrl_action_t::DOWN)) {
+            m_tournament_cursor = (m_tournament_cursor + 1) % 9;
+            play_ui_sound(SOUND_OK);
+        }
+
+        if (m_tournament_cursor < 8) {
+            auto& c = m_tournament_mgr.get_contestant(static_cast<uint32_t>(m_tournament_cursor));
+            if (trig.jump || is_key_just_pressed(VK_LF2_TAB)) {
+                c.controller = (c.controller == tournament_controller_t::HUMAN)
+                    ? tournament_controller_t::COMPUTER
+                    : tournament_controller_t::HUMAN;
+                play_ui_sound(SOUND_OK);
+            }
+            if (trig.left || trig.right) {
+                const int dir = trig.right ? 1 : -1;
+                int cur_ridx = 0;
+                for (size_t r = 1; r < roster.size(); ++r) {
+                    if (static_cast<int32_t>(roster[r].id) == c.char_id) {
+                        cur_ridx = static_cast<int>(r);
+                        break;
+                    }
+                }
+                const int next_ridx = step_roster_index(cur_ridx, dir);
+                c.char_id = (next_ridx == 0) ? -1 : static_cast<int32_t>(roster[static_cast<size_t>(next_ridx)].id);
+                c.name = (next_ridx == 0) ? "Random" : roster[static_cast<size_t>(next_ridx)].name;
+                c.is_boss = (c.char_id >= 50);
+                play_ui_sound(SOUND_OK);
+            }
+        }
+
+        if (is_mouse_lbutton_just_pressed() && m_mouse_x >= 260 && m_mouse_x <= 534 && m_mouse_y >= 460 && m_mouse_y <= 494) {
+            m_tournament_cursor = 8;
+        }
+
+        if ((trig.attack || is_mouse_lbutton_just_pressed()) && m_tournament_cursor == 8) {
+            std::vector<int32_t> std_ids;
+            for (const auto& entry : roster) {
+                if (entry.id > 0 && entry.id < 30) {
+                    std_ids.push_back(static_cast<int32_t>(entry.id));
+                }
+            }
+            m_tournament_mgr.autofill_randoms(std_ids);
+            m_tournament_mgr.shuffle_bracket();
+            m_tournament_mgr.set_state(tournament_state_t::LADDER);
+            play_ui_sound(SOUND_PASS);
+            return;
+        }
+
+        if (trig.defend || is_key_just_pressed(VK_LF2_ESCAPE)) {
+            play_ui_sound(SOUND_CANCEL);
+            change_scene(scene_t::MODE_SELECT);
+        }
+        return;
+    }
+
+    // LADDER / MATCH_SELECT / CONTROLLER_ASSIGN
+    if (trig.left || trig.right) {
+        cycle_difficulty(trig.right ? 1 : -1);
+        m_tournament_mgr.set_difficulty(static_cast<tournament_difficulty_t>(std::clamp(m_difficulty, 0, 2)));
+        play_ui_sound(SOUND_OK);
+    }
+    if (trig.attack || is_mouse_lbutton_just_pressed()) {
+        play_ui_sound(SOUND_PASS);
+        step_tournament_next_match();
+        return;
+    }
+    if (trig.defend || is_key_just_pressed(VK_LF2_ESCAPE)) {
+        play_ui_sound(SOUND_CANCEL);
+        change_scene(scene_t::MODE_SELECT);
+    }
+}
+
+void app_t::render_tournament() {
+    m_graphics.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 18, 37, 101, 255, true);
+    const char* title = (m_selected_mode == MODE_2ON2) ? "2 ON 2 CHAMPIONSHIP" : "1 ON 1 CHAMPIONSHIP";
+    m_graphics.draw_text(title, 260, 26, 255, 225, 120, 1);
+
+    const auto st = m_tournament_mgr.get_state();
+    if (st == tournament_state_t::VICTORY) {
+        const int32_t champ = m_tournament_mgr.get_champion_slot();
+        m_graphics.draw_rect(210, 140, 374, 240, 20, 42, 105, 240, true);
+        m_graphics.draw_rect(210, 140, 374, 240, 255, 215, 0, 255, false);
+        m_graphics.draw_text("CHAMPION!", 330, 165, 255, 215, 0, 2);
+        if (champ >= 0) {
+            const auto& c = m_tournament_mgr.get_contestant(static_cast<uint32_t>(champ));
+            m_graphics.draw_text(c.name, 330, 225, 255, 255, 255, 1);
+            m_graphics.draw_text("Remaining HP: " + std::to_string(c.hp), 305, 260, 180, 230, 255, 1);
+        }
+        m_graphics.draw_text("Press Attack / Click to continue", 255, 340, 200, 220, 255, 1);
+        return;
+    }
+
+    const auto& roster = get_game_roster();
+    for (uint32_t i = 0; i < m_tournament_mgr.get_contestant_count(); ++i) {
+        const auto& c = m_tournament_mgr.get_contestant(i);
+        const int32_t ry = 76 + static_cast<int32_t>(i) * 44;
+        const bool sel = (st == tournament_state_t::SELECT && m_tournament_cursor == static_cast<int32_t>(i));
+        m_graphics.draw_rect(120, ry, 554, 36, sel ? 45 : 24, sel ? 75 : 40, sel ? 165 : 90, 220, true);
+        m_graphics.draw_rect(120, ry, 554, 36, sel ? 255 : 100, sel ? 215 : 140, sel ? 0 : 210, 255, false);
+
+        std::string cname = (c.char_id < 0) ? "Random" : c.name;
+        if (c.char_id >= 0) {
+            for (const auto& entry : roster) {
+                if (static_cast<int32_t>(entry.id) == c.char_id) {
+                    cname = entry.name;
+                    break;
+                }
+            }
+        }
+        const std::string ctrl = (c.controller == tournament_controller_t::HUMAN) ? "HUMAN" : "CPU";
+        m_graphics.draw_text("Slot " + std::to_string(i + 1) + "  " + ctrl + "  " + cname,
+                             138, ry + 12, 255, 255, 255, 1);
+        m_graphics.draw_text("HP: " + std::to_string(c.hp) + "  P:" + std::to_string(c.progress),
+                             500, ry + 12, 180, 220, 255, 1);
+    }
+
+    const bool btn_sel = (st != tournament_state_t::SELECT || m_tournament_cursor == 8);
+    m_graphics.draw_rect(260, 460, 274, 34, btn_sel ? 45 : 24, btn_sel ? 110 : 60, btn_sel ? 65 : 40, 240, true);
+    m_graphics.draw_rect(260, 460, 274, 34, 255, 215, 0, 255, false);
+    const char* btn_label = (st == tournament_state_t::SELECT) ? "Start Tournament" : "Next Match";
+    m_graphics.draw_text(btn_label, 315, 472, 255, 255, 255, 1);
+    m_graphics.draw_text(std::string("Difficulty: ") + get_difficulty_name(m_difficulty), 300, 508, 200, 220, 255, 1);
+}
+
+// -----------------------------------------------------------------------------
+// Deliverable 2: Battle Mode Army Setup (0x00438b40, 0x0043a860)
+// -----------------------------------------------------------------------------
+void app_t::enter_battle_setup() {
+    m_selected_mode = MODE_BATTLE;
+    if (m_battle_hud_ctx.slot_count == 0) {
+        apply_battle_setup_preset(0, 1, 1, 100);
+        apply_battle_setup_preset(1, 1, 1, 100);
+    }
+    m_battle_setup_cursor = 0;
+    m_battle_setup_team = 0;
+    m_battle_setup_unit_cursor = 0;
+    change_scene(scene_t::BATTLE_SETUP);
+}
+
+void app_t::apply_battle_setup_preset(int team_idx, int formation, int ratio_mode, int defense) {
+    static const std::array<int32_t, 11> kUnitIds = { 30, 31, 32, 33, 34, 35, 36, 37, 39, 122, 123 };
+    m_battle_hud_ctx.slot_count = 11;
+    m_battle_hud_ctx.unit_ids = kUnitIds;
+
+    const int t = std::clamp(team_idx, 0, 1);
+    const int f = std::clamp(formation, 0, 6);
+    const int r = std::clamp(ratio_mode, 0, 2);
+    const int d = std::clamp(defense, 100, 300);
+    const int scale = r + 1; // S=1, M=2, L=3
+
+    if (t == 0) {
+        m_battle_hud_ctx.team1_formation = f;
+        m_battle_hud_ctx.team1_ratio_mode = r;
+        m_battle_hud_ctx.team1_defense = d;
+    } else {
+        m_battle_hud_ctx.team2_formation = f;
+        m_battle_hud_ctx.team2_ratio_mode = r;
+        m_battle_hud_ctx.team2_defense = d;
+    }
+
+    const int base = t * 11;
+    for (int i = 0; i < 11; ++i) {
+        int32_t res = 0;
+        int32_t cap = 0;
+        if (f == 0) { // Zero
+            res = 0; cap = 0;
+        } else if (f == 1) { // Balanced
+            if (i < 9) { res = 2 * scale; cap = 2; }
+            else { res = scale; cap = 1; }
+        } else if (f == 2) { // Inferior
+            if (i < 2) { res = 5 * scale; cap = 3; }
+        } else if (f == 3) { // Ranged attack (Hunter/Sorcerer/Jan)
+            if (i == 1 || i == 4 || i == 6) { res = 4 * scale; cap = 3; }
+        } else if (f == 4) { // Melee attack (Bandit/Mark/Jack/Monk/Knight)
+            if (i == 0 || i == 2 || i == 3 || i == 5 || i == 7) { res = 3 * scale; cap = 2; }
+        } else if (f == 5) { // Giant (Knight/Mark)
+            if (i == 7 || i == 2) { res = 3 * scale; cap = 2; }
+        } else if (f == 6) { // Full
+            res = 4 * scale; cap = 3;
+        }
+        m_battle_hud_ctx.reserve_counts[static_cast<size_t>(base + i)] = res;
+        m_battle_hud_ctx.active_caps[static_cast<size_t>(base + i)] = cap;
+    }
+}
+
+void app_t::adjust_battle_unit_count(int team_idx, int unit_slot, int delta) {
+    if (team_idx < 0 || team_idx > 1 || unit_slot < 0 || unit_slot >= 11) return;
+    if (m_battle_hud_ctx.slot_count == 0) {
+        apply_battle_setup_preset(0, 0, 1, 100);
+        apply_battle_setup_preset(1, 0, 1, 100);
+    }
+    const size_t cell = static_cast<size_t>(team_idx * 11 + unit_slot);
+    m_battle_hud_ctx.reserve_counts[cell] = std::clamp(m_battle_hud_ctx.reserve_counts[cell] + delta, 0, 99);
+    if (m_battle_hud_ctx.reserve_counts[cell] > 0 && m_battle_hud_ctx.active_caps[cell] == 0) {
+        m_battle_hud_ctx.active_caps[cell] = 2;
+    }
+    if (team_idx == 0) m_battle_hud_ctx.team1_formation = -1;
+    else m_battle_hud_ctx.team2_formation = -1;
+}
+
+void app_t::update_battle_setup() {
+    const menu_input_triggers_t trig = poll_menu_input();
+
+    if (trig.up || is_any_player_key_just_pressed(ctrl_action_t::UP)) {
+        m_battle_setup_cursor = (m_battle_setup_cursor + 5) % 6;
+        play_ui_sound(SOUND_OK);
+    } else if (trig.down || is_any_player_key_just_pressed(ctrl_action_t::DOWN)) {
+        m_battle_setup_cursor = (m_battle_setup_cursor + 1) % 6;
+        play_ui_sound(SOUND_OK);
+    }
+
+    const int team = m_battle_setup_team;
+    int cur_form = (team == 0) ? m_battle_hud_ctx.team1_formation : m_battle_hud_ctx.team2_formation;
+    int cur_ratio = (team == 0) ? m_battle_hud_ctx.team1_ratio_mode : m_battle_hud_ctx.team2_ratio_mode;
+    int cur_def = (team == 0) ? m_battle_hud_ctx.team1_defense : m_battle_hud_ctx.team2_defense;
+
+    if (trig.left || trig.right) {
+        const int dir = trig.right ? 1 : -1;
+        if (m_battle_setup_cursor == 0) {
+            m_battle_setup_team = 1 - m_battle_setup_team;
+        } else if (m_battle_setup_cursor == 1) {
+            cur_form = (std::max(0, cur_form) + dir + 7) % 7;
+            apply_battle_setup_preset(team, cur_form, cur_ratio, cur_def);
+        } else if (m_battle_setup_cursor == 2) {
+            cur_ratio = (cur_ratio + dir + 3) % 3;
+            apply_battle_setup_preset(team, std::max(0, cur_form), cur_ratio, cur_def);
+        } else if (m_battle_setup_cursor == 3) {
+            cur_def = (dir > 0) ? cycle_battle_multiplier_next(cur_def) : cycle_battle_multiplier_prev(cur_def);
+            if (team == 0) m_battle_hud_ctx.team1_defense = cur_def;
+            else m_battle_hud_ctx.team2_defense = cur_def;
+        } else if (m_battle_setup_cursor == 4) {
+            cycle_arena_or_stage(dir);
+        }
+        play_ui_sound(SOUND_OK);
+    }
+
+    if (trig.attack || is_mouse_lbutton_just_pressed()) {
+        if (m_battle_setup_cursor == 5 || (is_mouse_lbutton_just_pressed() && m_mouse_y >= 460)) {
+            play_ui_sound(SOUND_PASS);
+            change_scene(scene_t::LOADING);
+            return;
+        }
+    }
+    if (trig.defend || is_key_just_pressed(VK_LF2_ESCAPE)) {
+        play_ui_sound(SOUND_CANCEL);
+        change_scene(scene_t::MODE_SELECT);
+    }
+}
+
+void app_t::render_battle_setup() {
+    SDL_Texture* bg_tex = m_graphics.load_texture("BATTLEMODE.bmp", false);
+    if (bg_tex) {
+        m_graphics.draw_sprite(bg_tex, nullptr, 0, 0);
+    } else {
+        m_graphics.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 18, 37, 101, 255, true);
+    }
+    SDL_Texture* troops_tex = m_graphics.load_texture("BATTLETROOPS.bmp", true);
+    if (troops_tex) {
+        m_graphics.draw_sprite(troops_tex, nullptr, 150, 320);
+    }
+
+    const int team = m_battle_setup_team;
+    const int cur_form = (team == 0) ? m_battle_hud_ctx.team1_formation : m_battle_hud_ctx.team2_formation;
+    const int cur_ratio = (team == 0) ? m_battle_hud_ctx.team1_ratio_mode : m_battle_hud_ctx.team2_ratio_mode;
+    const int cur_def = (team == 0) ? m_battle_hud_ctx.team1_defense : m_battle_hud_ctx.team2_defense;
+    static const char* kRatioNames[3] = { "S", "M", "L" };
+
+    std::string bg_label = (m_selected_bg_id == -1) ? "Random" :
+        (find_background(m_selected_bg_id) ? find_background(m_selected_bg_id)->name : "Lee On Road");
+
+    const std::string rows[6] = {
+        "Editing Team: " + std::to_string(team + 1),
+        "Formation: " + format_battle_formation(cur_form, cur_ratio, 100),
+        std::string("Ratio: ") + kRatioNames[std::clamp(cur_ratio, 0, 2)],
+        "Defense: " + format_battle_multiplier(cur_def),
+        "Arena: " + bg_label,
+        "Fight!"
+    };
+
+    m_graphics.draw_rect(180, 70, 434, 340, 12, 24, 64, 215, true);
+    m_graphics.draw_rect(180, 70, 434, 340, 150, 190, 255, 255, false);
+    m_graphics.draw_text("BATTLE MODE SETUP", 300, 88, 255, 220, 120, 1);
+
+    for (int i = 0; i < 6; ++i) {
+        const int ry = 128 + i * 44;
+        const bool sel = (i == m_battle_setup_cursor);
+        m_graphics.draw_rect(210, ry, 374, 32, sel ? 45 : 24, sel ? 75 : 42, sel ? 165 : 90, 220, true);
+        if (sel) m_graphics.draw_rect(210, ry, 374, 32, 255, 215, 0, 255, false);
+        m_graphics.draw_text(rows[i], 226, ry + 11, sel ? 255 : 200, sel ? 255 : 220, sel ? 180 : 255, 1);
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Deliverable 3: Network Game Host / Connect IP Lobby (0x00402b60..0x004031d0)
+// -----------------------------------------------------------------------------
+void app_t::enter_net_lobby() {
+    network_manager_t::initialize_subsystem();
+    m_net_local_ip = network_manager_t::detect_local_ip();
+    net_lobby_input_ctor(&m_net_lobby_input);
+    m_net_lobby_input.text[0] = '\0';
+    m_net_session = net_session_state_t{};
+    for (int p = 0; p < 4; ++p) {
+        std::strncpy(m_net_session.local_player_names[p], m_control_cfg.players[p].name, 11);
+        m_net_session.local_player_names[p][11] = '\0';
+    }
+    std::strncpy(m_net_session.local_player_tag, m_control_cfg.players[0].name, 4);
+    m_net_session.local_player_tag[4] = '\0';
+    m_net_lobby_state = net_lobby_state_t::MENU;
+    m_net_lobby_cursor = 0;
+    m_net_status_msg.clear();
+    change_scene(scene_t::NET_LOBBY);
+}
+
+bool app_t::net_lobby_start_host(uint16_t port) {
+    network_manager_t::initialize_subsystem();
+    m_net_session.net_role = 2;
+    if (!m_owned_net_mgr.start_host(port)) {
+        m_net_lobby_state = net_lobby_state_t::ERROR;
+        m_net_status_msg = "Failed to bind host port " + std::to_string(port);
+        return false;
+    }
+    m_net_lobby_state = net_lobby_state_t::HOST_WAITING;
+    m_net_status_msg = "Waiting for opponent on " + m_net_local_ip + ":" + std::to_string(port);
+    return true;
+}
+
+bool app_t::net_lobby_poll_host_accept() {
+    if (m_net_lobby_state != net_lobby_state_t::HOST_WAITING) {
+        return false;
+    }
+    if (!m_owned_net_mgr.handle_socket_event(LF2_FD_ACCEPT, m_net_session)) {
+        return false;
+    }
+    m_net_mgr = &m_owned_net_mgr;
+    m_net_lobby_state = net_lobby_state_t::CONNECTED;
+    m_net_status_msg = "Connected!";
+    change_scene(scene_t::MODE_SELECT);
+    return true;
+}
+
+bool app_t::net_lobby_connect_client(const std::string& ip, uint16_t port) {
+    network_manager_t::initialize_subsystem();
+    m_net_lobby_state = net_lobby_state_t::CLIENT_CONNECTING;
+    if (!m_owned_net_mgr.connect_to_host(ip, port)) {
+        m_net_lobby_state = net_lobby_state_t::ERROR;
+        m_net_status_msg = "Unable to connect to " + ip;
+        return false;
+    }
+
+    auto recv_exact = [&](char* dst, int len, int timeout_ms) -> bool {
+        int total = 0;
+        const auto start = std::chrono::steady_clock::now();
+        while (total < len) {
+            int r = m_owned_net_mgr.receive_raw(dst + total, len - total);
+            if (r > 0) {
+                total += r;
+            } else {
+                const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - start).count();
+                if (elapsed > timeout_ms) return false;
+                SDL_Delay(2);
+            }
+        }
+        return true;
+    };
+
+    char h14[LF2_HANDSHAKE_LEN]{};
+    if (!recv_exact(h14, static_cast<int>(LF2_HANDSHAKE_LEN), 3000) ||
+        std::memcmp(h14, "u can connect", 13) != 0) {
+        m_owned_net_mgr.disconnect();
+        m_net_lobby_state = net_lobby_state_t::ERROR;
+        m_net_status_msg = "Handshake failed";
+        return false;
+    }
+
+    net_handshake_77_t client_pkt = network_manager_t::build_host_handshake_77(m_net_session);
+    std::memcpy(client_pkt.slot_mask, "00001111", 8);
+    if (!m_owned_net_mgr.send_slots_77(client_pkt)) {
+        m_owned_net_mgr.disconnect();
+        m_net_lobby_state = net_lobby_state_t::ERROR;
+        m_net_status_msg = "Failed sending slots";
+        return false;
+    }
+
+    net_handshake_77_t host_pkt{};
+    if (!recv_exact(reinterpret_cast<char*>(&host_pkt), static_cast<int>(LF2_HANDSHAKE_77_LEN), 3000)) {
+        m_owned_net_mgr.disconnect();
+        m_net_lobby_state = net_lobby_state_t::ERROR;
+        m_net_status_msg = "Failed receiving host slots";
+        return false;
+    }
+
+    net_prng_seed_packet_t seed_pkt{};
+    if (!recv_exact(reinterpret_cast<char*>(&seed_pkt), static_cast<int>(LF2_PRNG_SEED_LEN), 3000)) {
+        m_owned_net_mgr.disconnect();
+        m_net_lobby_state = net_lobby_state_t::ERROR;
+        m_net_status_msg = "Failed receiving PRNG table";
+        return false;
+    }
+
+    lf2_random_load_table(seed_pkt.seed_table, 0, 0);
+    m_net_session.net_role = 1;
+    network_manager_t::apply_client_handshake_77(m_net_session, host_pkt);
+    m_net_mgr = &m_owned_net_mgr;
+    m_net_lobby_state = net_lobby_state_t::CONNECTED;
+    m_net_status_msg = "Connected!";
+    change_scene(scene_t::MODE_SELECT);
+    return true;
+}
+
+void app_t::net_lobby_cancel_and_exit() {
+    m_owned_net_mgr.close_and_exit(&m_net_session);
+    m_net_mgr = nullptr;
+    m_net_lobby_state = net_lobby_state_t::MENU;
+    change_scene(scene_t::TITLE);
+}
+
+void app_t::update_net_lobby() {
+    if (m_net_lobby_state == net_lobby_state_t::HOST_WAITING) {
+        if (net_lobby_poll_host_accept()) {
+            return;
+        }
+        if (is_key_just_pressed(VK_LF2_ESCAPE)) {
+            net_lobby_cancel_and_exit();
+        }
+        return;
+    }
+
+    if (m_net_lobby_state == net_lobby_state_t::CLIENT_IP_INPUT) {
+        if (m_net_lobby_input.active == 0) {
+            net_lobby_connect_client(m_net_lobby_input.text);
+            return;
+        }
+        if (is_key_just_pressed(VK_LF2_ESCAPE)) {
+            m_net_lobby_state = net_lobby_state_t::MENU;
+            play_ui_sound(SOUND_CANCEL);
+        }
+        return;
+    }
+
+    const menu_input_triggers_t trig = poll_menu_input();
+    if (trig.up || is_any_player_key_just_pressed(ctrl_action_t::UP)) {
+        m_net_lobby_cursor = (m_net_lobby_cursor + 2) % 3;
+        play_ui_sound(SOUND_OK);
+    } else if (trig.down || is_any_player_key_just_pressed(ctrl_action_t::DOWN)) {
+        m_net_lobby_cursor = (m_net_lobby_cursor + 1) % 3;
+        play_ui_sound(SOUND_OK);
+    }
+
+    if (trig.attack || is_mouse_lbutton_just_pressed()) {
+        if (m_net_lobby_cursor == 0) {
+            net_lobby_start_host();
+        } else if (m_net_lobby_cursor == 1) {
+            net_lobby_input_ctor(&m_net_lobby_input);
+            m_net_lobby_input.text[0] = '\0';
+            m_net_lobby_input.active = 1;
+            m_net_lobby_state = net_lobby_state_t::CLIENT_IP_INPUT;
+        } else {
+            net_lobby_cancel_and_exit();
+        }
+        return;
+    }
+
+    if (trig.defend || is_key_just_pressed(VK_LF2_ESCAPE)) {
+        net_lobby_cancel_and_exit();
+    }
+}
+
+void app_t::render_net_lobby() {
+    m_graphics.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 18, 37, 101, 255, true);
+    m_graphics.draw_rect(170, 90, 454, 340, 12, 24, 64, 235, true);
+    m_graphics.draw_rect(170, 90, 454, 340, 150, 190, 255, 255, false);
+    m_graphics.draw_text("NETWORK GAME LOBBY", 295, 118, 255, 220, 120, 1);
+    m_graphics.draw_text("Your IP: " + m_net_local_ip, 220, 160, 180, 230, 255, 1);
+
+    if (m_net_lobby_state == net_lobby_state_t::CLIENT_IP_INPUT) {
+        m_graphics.draw_text("Enter Host IP:", 220, 220, 255, 255, 255, 1);
+        m_graphics.draw_rect(220, 248, 354, 32, 30, 50, 110, 255, true);
+        m_graphics.draw_rect(220, 248, 354, 32, 255, 215, 0, 255, false);
+        std::string txt = m_net_lobby_input.text;
+        if (m_net_lobby_input.active) txt += "_";
+        m_graphics.draw_text(txt, 232, 259, 255, 255, 255, 1);
+    } else if (m_net_lobby_state == net_lobby_state_t::HOST_WAITING) {
+        m_graphics.draw_text(m_net_status_msg, 220, 240, 255, 255, 180, 1);
+        m_graphics.draw_text("Press ESC to cancel", 300, 300, 180, 200, 235, 1);
+    } else {
+        static const char* kItems[3] = { "Host Game", "Connect to Opponent", "Back" };
+        for (int i = 0; i < 3; ++i) {
+            const int ry = 210 + i * 48;
+            const bool sel = (i == m_net_lobby_cursor);
+            m_graphics.draw_rect(230, ry, 334, 34, sel ? 45 : 24, sel ? 75 : 42, sel ? 165 : 90, 230, true);
+            if (sel) m_graphics.draw_rect(230, ry, 334, 34, 255, 215, 0, 255, false);
+            m_graphics.draw_text(kItems[i], 255, ry + 12, sel ? 255 : 200, sel ? 255 : 220, sel ? 180 : 255, 1);
+        }
+        if (!m_net_status_msg.empty()) {
+            m_graphics.draw_text(m_net_status_msg, 220, 385, 255, 140, 140, 1);
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Deliverable 4: Replay Browser & Playback State Restoration (0x0043dfa0)
+// -----------------------------------------------------------------------------
+void app_t::refresh_replay_list() {
+    m_replay_files.clear();
+    std::error_code ec;
+    if (!std::filesystem::exists(m_replay_dir, ec)) {
+        return;
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(m_replay_dir, ec)) {
+        if (!entry.is_regular_file(ec)) continue;
+        std::string ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (ext == ".lfr") {
+            m_replay_files.push_back(entry.path().filename().string());
+        }
+    }
+    std::sort(m_replay_files.begin(), m_replay_files.end(), std::greater<std::string>());
+    if (m_replay_cursor >= static_cast<int32_t>(m_replay_files.size())) {
+        m_replay_cursor = 0;
+    }
+}
+
+void app_t::enter_replay_browser() {
+    refresh_replay_list();
+    m_replay_cursor = 0;
+    change_scene(scene_t::REPLAY_BROWSER);
+}
+
+bool app_t::start_replay_playback(const std::string& filepath) {
+    if (!m_replay_player.open_replay(filepath)) {
+        return false;
+    }
+
+    // Backup user config before overriding with replay state (0x0043dfa0 / 0x0043df00)
+    m_replay_backup = replay_backup_state_t{};
+    m_replay_backup.active = true;
+    m_replay_backup.difficulty = m_difficulty;
+    m_replay_backup.unlock_chars = (m_cheat_lf2net == 'd') ? 1 : 0;
+    m_replay_backup.unlock_fkeys = (m_cheat_herofighter == 'd') ? 1 : 0;
+    for (int p = 0; p < 4; ++p) {
+        m_replay_backup.player_names[static_cast<size_t>(p)] = m_control_cfg.players[p].name;
+    }
+    m_replay_backup.profile_name = m_control_cfg.profile_name;
+    m_replay_backup.profile_info = m_control_cfg.profile_info;
+    m_replay_backup.profile_email = m_control_cfg.profile_email;
+
+    std::memset(&m_world, 0, sizeof(m_world));
+    std::memset(m_fighters, 0, sizeof(m_fighters));
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_init(&m_fighters[i]);
+        m_world.objects[i] = &m_fighters[i];
+    }
+    for (uint32_t i = 0; i < MAX_FILES; ++i) {
+        m_world.files[i] = m_loaded_files[i];
+    }
+
+    if (m_replay_player.get_format() == replay_format_t::AUTHENTIC_V2_RAW) {
+        replay_unpacked_state_t st{};
+        if (!replay_unpack_initial_state(m_replay_player.get_raw_block(), st)) {
+            m_replay_player.close();
+            m_replay_backup.active = false;
+            return false;
+        }
+        m_difficulty = st.difficulty;
+        m_selected_mode = static_cast<game_mode_t>(std::clamp(st.game_mode, 0, 5));
+        m_cheat_lf2net = (st.unlock_chars != 0) ? 'd' : 'u';
+        m_cheat_herofighter = (st.unlock_fkeys != 0) ? 'd' : 'u';
+        m_selected_bg_id = st.bg_id;
+        if (const background_t* bg = find_background(st.bg_id)) {
+            m_background = *bg;
+            m_stage_loaded = true;
+        } else {
+            m_background = m_default_arena_bg;
+            m_stage_loaded = true;
+        }
+        m_camera.set_stage_width(m_background.width);
+
+        for (int p = 0; p < 4; ++p) {
+            std::strncpy(m_control_cfg.players[p].name, st.player_names[static_cast<size_t>(p)].c_str(), 15);
+            m_control_cfg.players[p].name[15] = '\0';
+        }
+        m_replay_author = st.author_name;
+        m_replay_info = st.info_text;
+        m_battle_hud_ctx.reserve_counts = st.troop_reserve;
+        m_battle_hud_ctx.active_caps = st.troop_cap;
+        lf2_random_load_table(st.prng_table_3001 + 1,
+                              static_cast<uint32_t>(std::max(0, st.prng_index)),
+                              static_cast<uint32_t>(std::max(0, st.prng_index)));
+
+        for (int slot = 0; slot < 18; ++slot) {
+            const auto& rs = st.slots[slot];
+            if (rs.exists == 0) continue;
+            object_t* obj = m_world.objects[slot];
+            object_init(obj);
+            obj->file = find_loaded_file(static_cast<uint32_t>(rs.char_id));
+            if (obj->file) obj->weapon_hp = obj->file->weapon_hp;
+            obj->team = static_cast<uint32_t>(rs.team);
+            obj->blink_time = rs.blink_time;
+            obj->x = rs.x; obj->y = rs.y; obj->z = rs.z;
+            obj->x_position = static_cast<double>(rs.x);
+            obj->y_position = static_cast<double>(rs.y);
+            obj->z_position = static_cast<double>(rs.z);
+            obj->mp = rs.mp;
+            obj->owner = static_cast<uint32_t>(rs.owner);
+            obj->max_hp = rs.max_hp;
+            obj->dark_hp = rs.max_hp;
+            obj->hp = rs.max_hp;
+            obj->transformed_to_id = rs.transformed_to_id;
+            obj->player_index = rs.player_index;
+            obj->armor_multiplier = rs.armor_multiplier;
+            m_world.is_object_exists[slot] = 1;
+        }
+    }
+
+    m_has_playback_replay = true;
+    m_battle_elapsed = 0;
+    m_round_counter = 0;
+    m_input_phase = 0;
+    m_battle_paused = false;
+    m_pause_state = 0;
+    m_pause_req = 0;
+    m_pause_next = 0;
+    m_hud_visible = true;
+    m_in_battle = true;
+    change_scene(scene_t::BATTLE);
+    return true;
+}
+
+void app_t::update_replay_browser() {
+    const menu_input_triggers_t trig = poll_menu_input();
+    const int count = static_cast<int>(m_replay_files.size());
+
+    if (count > 0) {
+        if (trig.up || is_any_player_key_just_pressed(ctrl_action_t::UP)) {
+            m_replay_cursor = (m_replay_cursor + count - 1) % count;
+            play_ui_sound(SOUND_OK);
+        } else if (trig.down || is_any_player_key_just_pressed(ctrl_action_t::DOWN)) {
+            m_replay_cursor = (m_replay_cursor + 1) % count;
+            play_ui_sound(SOUND_OK);
+        }
+        if (m_mouse_x >= 140 && m_mouse_x <= 654) {
+            for (int i = 0; i < std::min(count, 10); ++i) {
+                const int ry = 120 + i * 34;
+                if (m_mouse_y >= ry && m_mouse_y <= ry + 28) {
+                    m_replay_cursor = i;
+                    break;
+                }
+            }
+        }
+        if (trig.attack || is_mouse_lbutton_just_pressed()) {
+            const std::filesystem::path full_path = std::filesystem::path(m_replay_dir) / m_replay_files[static_cast<size_t>(m_replay_cursor)];
+            if (start_replay_playback(full_path.string())) {
+                play_ui_sound(SOUND_PASS);
+            }
+            return;
+        }
+    }
+
+    if (trig.defend || is_key_just_pressed(VK_LF2_ESCAPE)) {
+        play_ui_sound(SOUND_CANCEL);
+        change_scene(scene_t::MODE_SELECT);
+    }
+}
+
+void app_t::render_replay_browser() {
+    m_graphics.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 18, 37, 101, 255, true);
+    m_graphics.draw_rect(120, 60, 554, 420, 12, 24, 64, 235, true);
+    m_graphics.draw_rect(120, 60, 554, 420, 150, 190, 255, 255, false);
+    m_graphics.draw_text("PLAYBACK RECORDING BROWSER", 265, 82, 255, 220, 120, 1);
+
+    if (m_replay_files.empty()) {
+        m_graphics.draw_text("No .lfr recordings found in " + m_replay_dir, 205, 240, 200, 220, 255, 1);
+    } else {
+        for (size_t i = 0; i < m_replay_files.size() && i < 10; ++i) {
+            const int ry = 120 + static_cast<int>(i) * 34;
+            const bool sel = (static_cast<int32_t>(i) == m_replay_cursor);
+            m_graphics.draw_rect(140, ry, 514, 28, sel ? 45 : 24, sel ? 75 : 42, sel ? 165 : 90, 220, true);
+            if (sel) m_graphics.draw_rect(140, ry, 514, 28, 255, 215, 0, 255, false);
+            m_graphics.draw_text(m_replay_files[i], 154, ry + 10, sel ? 255 : 200, sel ? 255 : 220, sel ? 180 : 255, 1);
+        }
+    }
+    m_graphics.draw_text("Enter / Click to play   ESC to go back", 230, 452, 180, 210, 240, 1);
 }
 
 } // namespace lf2
