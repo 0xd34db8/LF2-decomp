@@ -8,6 +8,7 @@
 #include <cstring>
 #include <iostream>
 #include <algorithm>
+#include <filesystem>
 #include <zlib.h>
 
 namespace lf2 {
@@ -298,6 +299,20 @@ bool replay_recorder_t::start_authentic_recording(int32_t difficulty, int32_t ga
     return true;
 }
 
+bool replay_recorder_t::start_authentic_recording_with_state(const replay_initial_state_t& state, const std::string& filepath) {
+    m_filepath = filepath;
+    m_compress = true;
+    m_authentic_v2 = true;
+    m_authentic_frame_count = 0;
+    m_frames.clear();
+    if (!replay_pack_initial_state(m_raw_block, state)) {
+        m_recording = false;
+        return false;
+    }
+    m_recording = true;
+    return true;
+}
+
 void replay_recorder_t::record_frame(const uint8_t player_inputs[8], uint8_t control_flags) {
     if (!m_recording) return;
 
@@ -347,6 +362,12 @@ bool replay_recorder_t::record_frame_10(const replay_frame_10_t& rec, int32_t ac
 // VERIFIED: LF2 0x0043dd60
 bool replay_recorder_t::finish_recording() {
     if (!m_recording) return false;
+
+    std::filesystem::path fp(m_filepath);
+    if (fp.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(fp.parent_path(), ec);
+    }
 
     std::ofstream out(m_filepath, std::ios::binary);
     if (!out.is_open()) {
@@ -689,6 +710,82 @@ bool replay_pack_initial_state(std::vector<uint8_t>& out_block, const replay_ini
     }
     write_i32(0x52c * 4, state.stage_random_extra);
     write_i32(0x52d * 4, state.stage_seed);
+
+    return true;
+}
+
+bool replay_unpack_initial_state(const std::vector<uint8_t>& block, replay_unpacked_state_t& out_state) {
+    if (block.size() < AUTHENTIC_LFR_BLOCK_SIZE) {
+        return false;
+    }
+    out_state = replay_unpacked_state_t{};
+    const uint8_t* buf = block.data();
+    auto read_i32 = [&](size_t byte_off) -> int32_t {
+        int32_t val = 0;
+        std::memcpy(&val, buf + byte_off, sizeof(int32_t));
+        return val;
+    };
+    auto read_cstr = [&](size_t src_off, size_t max_chars) -> std::string {
+        const char* p = reinterpret_cast<const char*>(buf + src_off);
+        size_t len = 0;
+        while (len < max_chars && p[len] != '\0') {
+            ++len;
+        }
+        return std::string(p, len);
+    };
+
+    out_state.difficulty   = read_i32(0 * 4);
+    out_state.stage_number = read_i32(1 * 4);
+    out_state.unlock_chars = read_i32(2 * 4);
+    out_state.unlock_fkeys = read_i32(3 * 4);
+    out_state.game_mode    = read_i32(0x52 * 4);
+
+    for (int slot = 0; slot < 8; ++slot) {
+        out_state.player_names[static_cast<size_t>(slot)] = read_cstr(0x14c + static_cast<size_t>(slot) * 0x0b, 11);
+    }
+
+    out_state.author_name     = read_cstr(0x630bc0, 100);
+    out_state.info_text       = read_cstr(0x630c24, 400);
+    out_state.password_header = read_cstr(0x630db4, 100);
+    out_state.bg_id           = read_i32(0x69 * 4);
+
+    for (int slot = 0; slot < 18; ++slot) {
+        const size_t base_off = 0x238 + static_cast<size_t>(slot) * 4;
+        replay_unpacked_slot_t& s = out_state.slots[slot];
+        s.exists = read_i32(base_off);
+        s.team = read_i32(base_off - 0x90);
+        s.char_id = read_i32(base_off - 0x48);
+        s.blink_time = read_i32(base_off + 0x48);
+        s.x = read_i32(base_off + 0x90);
+        s.y = read_i32(base_off + 0xd8);
+        s.z = read_i32(base_off + 0x120);
+        s.mp = read_i32(base_off + 0x168);
+        s.owner = read_i32(base_off + 0x1b0);
+        s.max_hp = read_i32(base_off + 0x1f8);
+        s.transformed_to_id = read_i32(base_off + 0x240);
+        s.player_index = read_i32(base_off + 0x288);
+        s.armor_multiplier = read_i32(base_off + 0x2d0);
+    }
+
+    out_state.bgm_path     = read_cstr(0x550, 260);
+    out_state.data_crc     = read_i32(0x1d1 * 4);
+    out_state.version_code = read_i32(0x1d2 * 4);
+
+    for (int k = 0; k < 22; ++k) {
+        out_state.troop_active[static_cast<size_t>(k)]  = read_i32((0x1d3 + k) * 4);
+        out_state.troop_max[static_cast<size_t>(k)]     = read_i32((0x1e9 + k) * 4);
+        out_state.troop_reserve[static_cast<size_t>(k)] = read_i32((0x1ff + k) * 4);
+        out_state.troop_cap[static_cast<size_t>(k)]     = read_i32((0x215 + k) * 4);
+    }
+
+    out_state.prng_index = read_i32(0x231 * 4);
+    std::memcpy(out_state.prng_table_3001, buf + 0x8c8, 3001);
+
+    for (int k = 0; k < 10; ++k) {
+        out_state.stage_random_fighters[static_cast<size_t>(k)] = read_i32((0x522 + k) * 4);
+    }
+    out_state.stage_random_extra = read_i32(0x52c * 4);
+    out_state.stage_seed         = read_i32(0x52d * 4);
 
     return true;
 }

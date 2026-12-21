@@ -69,6 +69,18 @@ const uint8_t* lf2_random_active_table() {
     return s_active_table;
 }
 
+void lf2_random_load_table(const uint8_t* table_3000, uint32_t idx_i, uint32_t idx_j) {
+    if (!table_3000) return;
+    std::memcpy(s_active_table, table_3000, sizeof(s_active_table));
+    s_table_initialized = true;
+    s_random_i = idx_i % 1234;
+    s_random_j = idx_j % 3000;
+}
+
+uint32_t lf2_random_get_index() {
+    return s_random_j;
+}
+
 int32_t lf2_random_get_reseed_flag() {
     return s_reseed_flag;
 }

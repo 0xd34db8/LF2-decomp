@@ -17,6 +17,8 @@ int32_t lf2_random_reseed();
 // Restores the default static 3,000-byte RANDOM_TABLE and zeroes PRNG cursors for deterministic tests
 void lf2_random_reset();
 const uint8_t* lf2_random_active_table();
+void lf2_random_load_table(const uint8_t* table_3000, uint32_t idx_i = 0, uint32_t idx_j = 0);
+uint32_t lf2_random_get_index();
 int32_t lf2_random_get_reseed_flag();
 void lf2_random_set_reseed_flag(int32_t flag);
 

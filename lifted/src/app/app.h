@@ -18,6 +18,7 @@
 #include "audio/audio.h"
 #include "app/hud_overlays.h"
 #include "app/stage.h"
+#include "app/tournament.h"
 #include "app/battle.h"
 #include "app/survival.h"
 #include "core/replay.h"
@@ -134,12 +135,25 @@ struct app_control_config_t {
 };
 
 enum class scene_t : uint32_t {
-    TITLE        = 0,
-    MODE_SELECT  = 1,
-    CHAR_SELECT  = 2,
-    LOADING      = 3,
-    BATTLE       = 4,
-    OPTIONS      = 5
+    TITLE          = 0,
+    MODE_SELECT    = 1,
+    CHAR_SELECT    = 2,
+    LOADING        = 3,
+    BATTLE         = 4,
+    OPTIONS        = 5,
+    TOURNAMENT     = 6,
+    BATTLE_SETUP   = 7,
+    NET_LOBBY      = 8,
+    REPLAY_BROWSER = 9
+};
+
+enum class net_lobby_state_t : int32_t {
+    MENU              = 0,
+    HOST_WAITING      = 1,
+    CLIENT_IP_INPUT   = 2,
+    CLIENT_CONNECTING = 3,
+    CONNECTED         = 4,
+    ERROR             = 5
 };
 
 class options_ui_t;
@@ -334,6 +348,48 @@ public:
     survival_manager_t& get_survival_manager() { return m_survival_mgr; }
     const survival_manager_t& get_survival_manager() const { return m_survival_mgr; }
 
+    // 1on1 / 2on2 Tournament scene flow (0x00432ab0, 0x00434ab0)
+    void enter_tournament_scene(game_mode_t mode);
+    bool step_tournament_next_match();
+    tournament_manager_t& get_tournament_manager() { return m_tournament_mgr; }
+    const tournament_manager_t& get_tournament_manager() const { return m_tournament_mgr; }
+    const tournament_match_t& get_active_tournament_match() const { return m_tournament_match; }
+    bool has_active_tournament_match() const { return m_tournament_has_active_match; }
+
+    // Battle Mode army setup & live reserve spawner (0x00438b40, 0x0043a860)
+    void enter_battle_setup();
+    void apply_battle_setup_preset(int team_idx, int formation, int ratio_mode, int defense);
+    void adjust_battle_unit_count(int team_idx, int unit_slot, int delta);
+    battle_hud_context_t& get_battle_hud_context() { return m_battle_hud_ctx; }
+    const battle_hud_result_t& get_last_battle_hud() const { return m_last_battle_hud; }
+
+    // Network Host/Connect IP lobby scene (0x00402b60..0x004031d0)
+    void enter_net_lobby();
+    bool net_lobby_start_host(uint16_t port = LF2_DEFAULT_PORT);
+    bool net_lobby_poll_host_accept();
+    bool net_lobby_connect_client(const std::string& ip, uint16_t port = LF2_DEFAULT_PORT);
+    void net_lobby_cancel_and_exit();
+    net_lobby_state_t get_net_lobby_state() const { return m_net_lobby_state; }
+    const std::string& get_net_local_ip() const { return m_net_local_ip; }
+    net_lobby_input_t& get_net_lobby_input() { return m_net_lobby_input; }
+    const net_session_state_t& get_net_session() const { return m_net_session; }
+    network_manager_t& get_owned_network_manager() { return m_owned_net_mgr; }
+    const std::string& get_net_status_msg() const { return m_net_status_msg; }
+
+    // Replay Browser & full-block auto-recording/playback (0x0043d2c0, 0x0043dfa0, 0x0041b390)
+    void enter_replay_browser();
+    void refresh_replay_list();
+    const std::vector<std::string>& get_replay_files() const { return m_replay_files; }
+    void set_replay_dir(const std::string& dir) { m_replay_dir = dir; }
+    const std::string& get_replay_dir() const { return m_replay_dir; }
+    bool start_replay_playback(const std::string& filepath);
+    const std::string& get_replay_author() const { return m_replay_author; }
+    const std::string& get_replay_info() const { return m_replay_info; }
+
+    // Test/keyboard forwarding helper
+    void send_vk_down(uint8_t vk) { on_key_down(vk); }
+    void send_vk_up(uint8_t vk) { on_key_up(vk); }
+
     // Frame statistics
     uint32_t get_frame_counter() const { return m_frame_counter; }
     uint64_t get_total_ticks() const { return m_total_ticks; }
@@ -376,6 +432,18 @@ private:
 
     void update_battle();
     void render_battle();
+
+    void update_tournament();
+    void render_tournament();
+
+    void update_battle_setup();
+    void render_battle_setup();
+
+    void update_net_lobby();
+    void render_net_lobby();
+
+    void update_replay_browser();
+    void render_replay_browser();
 
     void start_battle();
     void return_to_menu();
@@ -529,6 +597,38 @@ private:
     stage_manager_t             m_stage_mgr;
     battle_skirmish_simulator_t m_battle_mgr;
     survival_manager_t          m_survival_mgr;
+    tournament_manager_t        m_tournament_mgr;
+
+    // Tournament scene state (0x00432ab0, 0x00434ab0)
+    int32_t                     m_tournament_cursor{0};
+    tournament_match_t          m_tournament_match{};
+    bool                        m_tournament_has_active_match{false};
+    int32_t                     m_tournament_slot_hp[8]{500,500,500,500,500,500,500,500};
+
+    // Battle Mode army setup & live HUD/spawner state (0x00438b40, 0x0043a860)
+    battle_hud_context_t        m_battle_hud_ctx{};
+    battle_hud_result_t         m_last_battle_hud{};
+    bool                        m_battle_troop_death_counted[MAX_OBJECTS]{};
+    int32_t                     m_battle_setup_cursor{0};
+    int32_t                     m_battle_setup_team{0};
+    int32_t                     m_battle_setup_unit_cursor{0};
+
+    // Network lobby state (0x00402b60..0x004031d0)
+    network_manager_t           m_owned_net_mgr;
+    net_session_state_t         m_net_session{};
+    net_lobby_input_t           m_net_lobby_input{};
+    net_lobby_state_t           m_net_lobby_state{net_lobby_state_t::MENU};
+    int32_t                     m_net_lobby_cursor{0};
+    std::string                 m_net_local_ip{"127.0.0.1"};
+    std::string                 m_net_status_msg;
+
+    // Replay Browser & playback metadata (0x0043d2c0, 0x0043dfa0, 0x0041b390)
+    std::string                 m_replay_dir{"recording"};
+    std::vector<std::string>    m_replay_files;
+    int32_t                     m_replay_cursor{0};
+    replay_backup_state_t       m_replay_backup{};
+    std::string                 m_replay_author;
+    std::string                 m_replay_info;
 };
 
 } // namespace lf2
