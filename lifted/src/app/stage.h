@@ -74,6 +74,17 @@ public:
     void start_stage(uint32_t stage_id, global_t* world);
     void update_stage(global_t* world, double camera_x);
 
+    void set_difficulty(int32_t difficulty) { m_difficulty = difficulty; }
+    int32_t get_difficulty() const { return m_difficulty; }
+    void set_bg_bounds(int32_t width, int32_t zmin, int32_t zmax) {
+        m_bg_width = width;
+        m_bg_zmin = zmin;
+        m_bg_zmax = zmax;
+    }
+    const stage_phase_t* get_current_phase() const;
+    bool advance_phase_and_spawn(global_t* world);
+    void spawn_custom_wave(global_t* world, const std::vector<stage_enemy_spawn_t>& spawns);
+
     uint32_t get_current_stage_id() const { return m_current_stage_id; }
     uint32_t get_current_phase_index() const { return m_current_phase; }
     bool is_stage_cleared() const { return m_cleared; }
@@ -90,6 +101,10 @@ private:
     bool m_cleared = false;
     bool m_failed = false;
     bool m_phase_spawned = false;
+    int32_t m_difficulty = 1;
+    int32_t m_bg_width = 2400;
+    int32_t m_bg_zmin = 350;
+    int32_t m_bg_zmax = 470;
 };
 
 } // namespace lf2

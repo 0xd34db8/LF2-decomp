@@ -310,6 +310,41 @@ void stage_manager_t::start_stage(uint32_t stage_id, global_t* world)
     m_phase_spawned = true;
 }
 
+const stage_phase_t* stage_manager_t::get_current_phase() const
+{
+    const stage_definition_t* stage = get_stage(m_current_stage_id);
+    if (!stage || m_current_phase >= stage->phases.size()) {
+        return nullptr;
+    }
+    return &stage->phases[m_current_phase];
+}
+
+void stage_manager_t::spawn_custom_wave(global_t* world, const std::vector<stage_enemy_spawn_t>& spawns)
+{
+    stage_phase_t temp{};
+    temp.enemies = spawns;
+    spawn_phase_enemies(world, temp);
+}
+
+bool stage_manager_t::advance_phase_and_spawn(global_t* world)
+{
+    const stage_definition_t* stage = get_stage(m_current_stage_id);
+    if (!stage) {
+        m_cleared = true;
+        return false;
+    }
+    m_current_phase++;
+    if (m_current_phase >= stage->phases.size()) {
+        m_cleared = true;
+        return false;
+    }
+    spawn_phase_enemies(world, stage->phases[m_current_phase]);
+    if (!stage->phases[m_current_phase].music.empty()) {
+        get_bgm_manager().play(stage->phases[m_current_phase].music);
+    }
+    return true;
+}
+
 void stage_manager_t::spawn_phase_enemies(global_t* world, const stage_phase_t& phase)
 {
     if (!world) return;
@@ -324,6 +359,10 @@ void stage_manager_t::spawn_phase_enemies(global_t* world, const stage_phase_t& 
 
     if (has_files) {
         stage_spawn_env_t env{};
+        env.difficulty = m_difficulty;
+        env.bg_width = m_bg_width;
+        env.bg_zmin = m_bg_zmin;
+        env.bg_zmax = m_bg_zmax;
         for (const auto& enemy : phase.enemies) {
             stage_unit_spawn_state_t st{};
             st.id = static_cast<int32_t>(enemy.id);

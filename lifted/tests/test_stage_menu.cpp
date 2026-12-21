@@ -754,6 +754,369 @@ void test_render_scene_scoreboard_and_recording_notify()
     std::cout << "    0x0041a5a0 ghost culling/SPARK/scoreboard & 0x004028a0 notifications verified!" << std::endl;
 }
 
+void test_menu_input_reset_and_mouse_navigation()
+{
+    std::cout << "[+] Testing menu_input (0x00431b70), menu_reset (0x00431c70) & menu_main (0x00431d10)..." << std::endl;
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    // 1. poll_menu_input (0x00431b70) rising-edge latch & release via object_t::click_*
+    global_t& world = app.get_world();
+    object_t* objs = app.get_fighters();
+    world.objects[0] = &objs[0];
+    objs[0].click_up = 1;
+
+    auto t1 = app.poll_menu_input();
+    assert(t1.up == true && t1.down == false && t1.attack == false);
+    auto t2 = app.poll_menu_input(); // still held -> must NOT re-fire
+    assert(t2.up == false);
+    objs[0].click_up = 0;
+    auto t3 = app.poll_menu_input(); // released -> clears latch
+    assert(t3.up == false);
+    objs[0].click_up = 1;
+    auto t4 = app.poll_menu_input(); // rising edge again
+    assert(t4.up == true);
+
+    // 2. reset_input (0x00431c70) clears keys, mouse, triggers, latches, and click_* flags
+    app.set_key_state('A', 'd');
+    app.set_mouse_state(300, 220, true, true);
+    app.reset_input();
+    assert(app.get_key_state('A') == 'u');
+    assert(!app.is_mouse_lbutton() && !app.is_mouse_rbutton());
+    assert(objs[0].click_up == 0);
+    assert(!app.get_menu_triggers().up);
+
+    // 3. Title mouse hover & click (row 0 -> MODE_SELECT, row 2 -> OPTIONS)
+    app.change_scene(scene_t::TITLE);
+    app.render(); // renders opaque MENU_BACK*, MENU_CLIP/WORDS, and LF2_CURSOR.bmp
+    app.set_mouse_state(320, 225, false); // row 0 (Game Start)
+    app.update();
+    assert(app.get_scene() == scene_t::TITLE && app.get_title_cursor() == 0);
+    app.set_mouse_state(320, 225, true);
+    app.update();
+    assert(app.get_scene() == scene_t::MODE_SELECT);
+    app.render(); // renders opaque MENU_BACK*, MENU_CLIP3, and LF2_CURSOR.bmp
+
+    // 4. Mode select mouse hover & click (row 1 -> Stage Mode CHAR_SELECT, row 7 -> TITLE)
+    app.set_mouse_state(320, 202 + 1 * 28 + 10, false); // release + hover row 1
+    app.update();
+    assert(app.get_mode_cursor() == 1);
+    app.set_mouse_state(320, 202 + 1 * 28 + 10, true);
+    app.update();
+    assert(app.get_scene() == scene_t::CHAR_SELECT && app.get_selected_mode() == MODE_STAGE);
+    app.render();
+
+    // Options render check (opaque MENU_BACK1 + LF2_CURSOR.bmp)
+    app.change_scene(scene_t::OPTIONS);
+    app.render();
+
+    // Escape from MODE_SELECT returns to TITLE
+    app.change_scene(scene_t::MODE_SELECT);
+    app.reset_input();
+    app.set_mouse_state(320, 202 + 7 * 28 + 10, true); // Quit row returns to TITLE
+    app.update();
+    assert(app.get_scene() == scene_t::TITLE);
+
+    // Title keyboard navigation: Down x2 -> Control Settings -> Enter -> OPTIONS
+    app.reset_input();
+    app.set_key_state(VK_LF2_DOWN, 'd'); app.update();
+    app.set_key_state(VK_LF2_DOWN, 'u'); app.update();
+    app.set_key_state(VK_LF2_DOWN, 'd'); app.update();
+    assert(app.get_title_cursor() == 2);
+    app.set_key_state(VK_LF2_DOWN, 'u'); app.update();
+    app.set_key_state(VK_LF2_RETURN, 'd'); app.update();
+    assert(app.get_scene() == scene_t::OPTIONS);
+
+    app.shutdown();
+    std::cout << "    0x00431b70, 0x00431c70 & 0x00431d10 keyboard/mouse navigation verified!" << std::endl;
+}
+
+void test_charmenu_gating_arena_difficulty_and_demo()
+{
+    std::cout << "[+] Testing charmenu lf2.net gating, arena/difficulty selector & DEMO mode..." << std::endl;
+
+    // 1. lf2.net roster gating parity (0x00429730)
+    assert(app_t::is_roster_entry_selectable(0, false) == true);   // Random
+    assert(app_t::is_roster_entry_selectable(11, false) == true);  // Davis
+    assert(app_t::is_roster_entry_selectable(30, false) == false); // Bandit locked
+    assert(app_t::is_roster_entry_selectable(39, false) == false); // Justin locked
+    assert(app_t::is_roster_entry_selectable(50, false) == false); // LouisEX locked
+    assert(app_t::is_roster_entry_selectable(51, false) == false); // Firzen locked
+    assert(app_t::is_roster_entry_selectable(52, false) == false); // Julian locked
+    assert(app_t::is_roster_entry_selectable(30, true) == true);
+    assert(app_t::is_roster_entry_selectable(52, true) == true);
+
+    const std::string tmp_davis = "tmp_menu_davis.dat";
+    const std::string tmp_bg    = "tmp_menu_bg.dat";
+    const std::string tmp_stg   = "tmp_menu_stg.dat";
+    const std::string tmp_data  = "tmp_menu_data.txt";
+    auto write_enc = [](const std::string& path, const std::string& plain) {
+        auto enc = cipher_t::encrypt(plain);
+        std::ofstream out(path, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+    write_enc(tmp_davis, "<bmp_begin>\nname: Davis\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bg, "name: TestArena\nwidth: 1400 zboundary: 320 480\nlayer:\n bg\\test.bmp\n width: 800 x: 0 y: 0\nlayer_end\n");
+    write_enc(tmp_stg, "<stage>\nid: 0\n<phase>\nbound: 1000\nid: 11 times: 1\n<phase_end>\n<stage_end>\n");
+    {
+        std::ofstream mf(tmp_data);
+        mf << "<object>\nid: 11 type: 0 file: " << tmp_davis << "\n<object_end>\n"
+           << "<background>\nid: 4 file: " << tmp_bg << "\n<background_end>\n";
+    }
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+
+    // Custom player name from control config renders cleanly in CHAR_SELECT
+    app_control_config_t cfg = app.get_control_config();
+    std::strcpy(cfg.players[0].name, "HeroP1");
+    app.set_control_config(cfg);
+
+    // Locked roster skips 30..39 and 50..52
+    app.set_cheat_flags(false, false);
+    const auto& roster = get_game_roster();
+    int idx = app.step_roster_index(0, -1); // wraps backward from Random -> should land on Deep (1), NOT Julian (52)
+    assert(roster[static_cast<size_t>(idx)].id < 30);
+
+    // Unlocked roster allows stepping onto Julian (52)
+    app.set_cheat_flags(true, false);
+    int idx_unlocked = app.step_roster_index(0, -1);
+    assert(roster[static_cast<size_t>(idx_unlocked)].id == 52);
+
+    // Difficulty gating: CRAZY! (-1) unavailable without lf2.net, available with lf2.net
+    app.set_cheat_flags(false, false);
+    app.set_difficulty(0); // Difficult
+    app.cycle_difficulty(1);
+    assert(app.get_difficulty() == 2 && std::string(app_t::get_difficulty_name(2)) == "Easy");
+    app.cycle_difficulty(1);
+    assert(app.get_difficulty() == 1 && std::string(app_t::get_difficulty_name(1)) == "Normal");
+    app.cycle_difficulty(1);
+    assert(app.get_difficulty() == 0 && std::string(app_t::get_difficulty_name(0)) == "Difficult");
+
+    app.set_cheat_flags(true, false);
+    app.cycle_difficulty(1);
+    assert(app.get_difficulty() == -1 && std::string(app_t::get_difficulty_name(-1)) == "CRAZY!");
+
+    // Selectable arenas include Random (-1), loaded TestArena (4), and Lee On Road (99)
+    auto bg_ids = app.get_selectable_bg_ids();
+    assert(bg_ids.size() == 3 && bg_ids[0] == -1 && bg_ids[1] == 4 && bg_ids[2] == 99);
+
+    // VS CHAR_SELECT full flow: Join P1 -> Ready -> Jump skip countdown -> CPU_COUNT -> MATCH_OPTIONS -> Fight!
+    app.set_selected_mode(MODE_VS);
+    app.change_scene(scene_t::CHAR_SELECT);
+    app.reset_input();
+    int32_t cx = 0, cy = 0;
+    app_t::get_charmenu_card_pos(0, cx, cy);
+    app.set_mouse_state(static_cast<int16_t>(cx + 20), static_cast<int16_t>(cy + 20), true);
+    app.update(); // join P1 via click
+    assert(app.get_slot(0).joined == true && app.get_slot(0).is_ready == false);
+    app.reset_input();
+    app.set_mouse_state(static_cast<int16_t>(cx + 20), static_cast<int16_t>(cy + 20), true);
+    app.update(); // lock P1 ready via click
+    assert(app.get_slot(0).is_ready == true);
+    app.reset_input();
+    app.set_mouse_state(static_cast<int16_t>(cx + 20), static_cast<int16_t>(cy + 20), true);
+    app.update(); // skip countdown -> enters CPU_COUNT
+    assert(app.get_char_select_phase() == char_select_phase_t::CPU_COUNT);
+    app.render();
+
+    // Confirm CPU count 1 -> enters MATCH_OPTIONS
+    app.reset_input();
+    app.set_key_state(VK_LF2_RETURN, 'd');
+    app.update();
+    assert(app.get_char_select_phase() == char_select_phase_t::MATCH_OPTIONS);
+    app.cycle_arena_or_stage(1); // Random -> TestArena (4)
+    assert(app.get_selected_bg_id() == 4);
+    app.cycle_arena_or_stage(1); // TestArena (4) -> Lee On Road (99)
+    assert(app.get_selected_bg_id() == 99);
+    app.render();
+
+    // Fight! -> LOADING -> BATTLE on Lee On Road
+    app.reset_input();
+    app.set_key_state(VK_LF2_RETURN, 'd');
+    app.update();
+    assert(app.get_scene() == scene_t::LOADING);
+    app.update();
+    assert(app.get_scene() == scene_t::BATTLE);
+    assert(app.get_background().id == 99 && app.get_background().name == "Lee On Road");
+
+    // MODE_DEMO launches directly from MODE_SELECT with 4 AI fighters and exits on F4
+    app.change_scene(scene_t::MODE_SELECT);
+    app.reset_input();
+    app.set_mouse_state(320, 202 + MODE_DEMO * 28 + 10, true);
+    app.update();
+    assert(app.get_selected_mode() == MODE_DEMO);
+    assert(app.get_scene() == scene_t::LOADING);
+    for (int i = 0; i < 4; ++i) {
+        assert(app.get_slot(i).joined && !app.get_slot(i).is_human);
+    }
+    app.update();
+    assert(app.get_scene() == scene_t::BATTLE);
+    app.reset_input();
+    app.set_key_state(VK_LF2_F4, 'd');
+    app.update();
+    assert(app.get_scene() == scene_t::MODE_SELECT);
+
+    app.shutdown();
+    std::remove(tmp_davis.c_str());
+    std::remove(tmp_bg.c_str());
+    std::remove(tmp_stg.c_str());
+    std::remove(tmp_data.c_str());
+    std::cout << "    lf2.net gating, names, arena/difficulty selector & DEMO mode verified!" << std::endl;
+}
+
+void test_stage_survival_bounds_and_curtain()
+{
+    std::cout << "[+] Testing Stage (1-5), 0x0041b5d0 bounds, Go->, Survival & curtain (0x00437220)..." << std::endl;
+
+    const std::string tmp_davis  = "tmp_stg_davis.dat";
+    const std::string tmp_bandit = "tmp_stg_bandit.dat";
+    const std::string tmp_bg     = "tmp_stg_bg.dat";
+    const std::string tmp_stg    = "tmp_stg_script.dat";
+    const std::string tmp_data   = "tmp_stg_data.txt";
+    auto write_enc = [](const std::string& path, const std::string& plain) {
+        auto enc = cipher_t::encrypt(plain);
+        std::ofstream out(path, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+    write_enc(tmp_davis,  "<bmp_begin>\nname: Davis\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bandit, "<bmp_begin>\nname: Bandit\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bg, "name: StageBG\nwidth: 2400 zboundary: 350 470\nlayer:\n bg\\test.bmp\n width: 800 x: 0 y: 0\nlayer_end\n");
+    write_enc(tmp_stg,
+        "<stage> id: 0\n"
+        "  <phase> bound: 1000\n    id: 30 hp: 50 times: 1\n  <phase_end>\n"
+        "  <phase> bound: 1800\n    id: 30 hp: 50 times: 1\n  <phase_end>\n"
+        "<stage_end>\n"
+        "<stage> id: 1\n"
+        "  <phase> bound: 1000\n    id: 30 hp: 60 times: 1\n  <phase_end>\n"
+        "<stage_end>\n"
+        "<stage> id: 50\n"
+        "  <phase> bound: 1200\n    id: 30 hp: 50 times: 1\n  <phase_end>\n"
+        "<stage_end>\n");
+    {
+        std::ofstream mf(tmp_data);
+        mf << "<object>\n"
+           << "id: 11 type: 0 file: " << tmp_davis << "\n"
+           << "id: 30 type: 0 file: " << tmp_bandit << "\n"
+           << "<object_end>\n"
+           << "<background>\nid: 1 file: " << tmp_bg << "\n<background_end>\n";
+    }
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+
+    // 1. Stage selector cycles Stage 1..5 (0..4) and Survival Stage (5)
+    app.set_selected_mode(MODE_STAGE);
+    app.set_selected_stage_choice(0);
+    app.cycle_arena_or_stage(-1);
+    assert(app.get_selected_stage_choice() == 5);
+    app.cycle_arena_or_stage(1);
+    assert(app.get_selected_stage_choice() == 0);
+
+    // 2. Start Stage 1-1 (id 0) and verify initial bounds (bound=1000 -> cam=206, player_x=1000)
+    app.set_slot_config(0, true, true, 1, 1);
+    app.set_difficulty(1); // Normal (+150 HP recovery on stage clear)
+    app.change_scene(scene_t::LOADING);
+    app.update();
+    assert(app.get_scene() == scene_t::BATTLE);
+    assert(app.get_stage_manager().get_current_stage_id() == 0);
+    assert(app.get_stage_player_x_bound() == 1000);
+    assert(app.get_stage_camera_bound() == 1000 - 794);
+
+    // Player X clamped to m_stage_player_x_bound (0x0041b5d0)
+    global_t& world = app.get_world();
+    world.objects[0]->x_position = 1500.0;
+    world.objects[0]->blink_time = 0;
+    app.apply_camera_and_stage_bounds();
+    assert(world.objects[0]->x == 1000);
+
+    // Move player back before phase bound, then defeat phase-0 enemy -> Go -> activates & unlocks player X scroll
+    world.objects[0]->x = 200;
+    world.objects[0]->x_position = 200.0;
+    for (uint32_t i = 10; i < MAX_OBJECTS; ++i) {
+        if (world.is_object_exists[i] && world.objects[i]->team == 5) {
+            world.objects[i]->hp = 0;
+        }
+    }
+    app.step_battle_frame(); // phase 1
+    app.step_battle_frame(); // phase 0 checks enemies -> activates Go ->
+    assert(app.is_stage_go_indicator_active() == true);
+    assert(app.get_stage_player_x_bound() == 0);
+    assert(app.get_stage_camera_bound() == 1800 - 794);
+    app.render();
+
+    // Cross threshold -> advances to phase 1
+    world.objects[0]->x = 950;
+    world.objects[0]->x_position = 950.0;
+    app.step_battle_frame();
+    assert(app.is_stage_go_indicator_active() == false);
+    assert(app.get_stage_manager().get_current_phase_index() == 1);
+
+    // Damage player to 200 HP, kill phase-1 enemy -> advances to Stage 1-2 (id 1) with +150 HP recovery (0x00436fc0)
+    world.objects[0]->hp = 200;
+    world.objects[0]->dark_hp = 200;
+    for (uint32_t i = 10; i < MAX_OBJECTS; ++i) {
+        if (world.is_object_exists[i] && world.objects[i]->team == 5) {
+            world.objects[i]->hp = 0;
+        }
+    }
+    app.step_battle_frame();
+    assert(app.get_stage_manager().get_current_stage_id() == 1);
+    assert(world.objects[0]->hp == 350);
+
+    // 3. Survival Stage (choice 5 -> id 50), wave advance, vitals recovery, and curtain (0x00437220)
+    app.set_selected_mode(MODE_STAGE);
+    app.set_selected_stage_choice(5);
+    app.set_slot_config(0, true, true, 1, 1);
+    app.change_scene(scene_t::LOADING);
+    app.update();
+    assert(app.is_survival_stage() == true);
+    assert(app.get_survival_manager().get_current_wave() == 1);
+
+    // Kill wave 1 enemy -> advances to wave 2 and spawns procedural wave
+    world.objects[0]->hp = 250;
+    world.objects[0]->dark_hp = 250;
+    for (uint32_t i = 10; i < MAX_OBJECTS; ++i) {
+        if (world.is_object_exists[i] && world.objects[i]->team == 5) {
+            world.objects[i]->hp = 0;
+        }
+    }
+    app.step_battle_frame();
+    assert(app.get_survival_manager().get_current_wave() == 2);
+    assert(world.objects[0]->hp == 400);
+
+    // Kill player & advance round counter to 100 -> triggers ENDING.bmp curtain
+    world.objects[0]->hp = 0;
+    app.set_round_counter(99);
+    app.step_battle_frame();
+    assert(app.is_curtain_active() == true);
+    app.render();
+
+    // Advance curtain state machine through all states (0 -> 2 -> 3 -> 4 -> 5) -> returns to MODE_SELECT
+    app.set_key_state(VK_LF2_SPACE, 'd');
+    for (int step = 0; step < 200 && app.is_curtain_active(); ++step) {
+        app.step_battle_frame();
+    }
+    assert(app.is_curtain_active() == false);
+    assert(app.get_scene() == scene_t::MODE_SELECT);
+
+    app.shutdown();
+    std::remove(tmp_davis.c_str());
+    std::remove(tmp_bandit.c_str());
+    std::remove(tmp_bg.c_str());
+    std::remove(tmp_stg.c_str());
+    std::remove(tmp_data.c_str());
+    std::cout << "    Stage 1-5, 0x0041b5d0 bounds, Go->, Survival & 0x00437220 curtain verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -767,6 +1130,9 @@ int main(int argc, char* argv[])
     test_spawn_unit_parity();
     test_app_manifest_and_bgm_wiring();
     test_render_scene_scoreboard_and_recording_notify();
+    test_menu_input_reset_and_mouse_navigation();
+    test_charmenu_gating_arena_difficulty_and_demo();
+    test_stage_survival_bounds_and_curtain();
     std::cout << "[SUCCESS] All Stage Mode & Menu Management tests passed with 100% precision!" << std::endl;
     return 0;
 }

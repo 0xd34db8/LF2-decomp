@@ -549,13 +549,13 @@ void options_ui_t::render(renderer_t& gfx, app_t* app) {
 
 void options_ui_t::render_control_screen(renderer_t& gfx, app_t* app) {
     (void)app;
-    // Background layer
+    // Background layer (opaque matching authentic MENU_BACK*.bmp)
     std::string bg_file = "data/ui/MENU_BACK1.bmp";
-    SDL_Texture* bg_tex = gfx.load_texture(bg_file, true);
+    SDL_Texture* bg_tex = gfx.load_texture(bg_file, false);
     if (bg_tex) {
         gfx.draw_sprite(bg_tex, nullptr, 0, 0);
     } else {
-        gfx.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 14, 25, 65, 255, true);
+        gfx.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 18, 37, 101, 255, true);
     }
 
     // Semi-transparent overlay panel
@@ -664,11 +664,11 @@ void options_ui_t::render_control_screen(renderer_t& gfx, app_t* app) {
 void options_ui_t::render_profile_screen(renderer_t& gfx, app_t* app) {
     (void)app;
     std::string bg_file = "data/ui/MENU_BACK1.bmp";
-    SDL_Texture* bg_tex = gfx.load_texture(bg_file, true);
+    SDL_Texture* bg_tex = gfx.load_texture(bg_file, false);
     if (bg_tex) {
         gfx.draw_sprite(bg_tex, nullptr, 0, 0);
     } else {
-        gfx.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 15, 25, 60, 255, true);
+        gfx.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 18, 37, 101, 255, true);
     }
 
     // Panel box
