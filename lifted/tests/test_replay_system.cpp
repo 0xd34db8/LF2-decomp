@@ -435,6 +435,16 @@ void test_replay_pack_initial_state() {
     assert(block[0x8c8] == 0xAA && block[0x8c8 + 3000] == 0x55);
     assert(read_i32(0x522 * 4) == 30 && read_i32(0x52c * 4) == 2 && read_i32(0x52d * 4) == 999);
 
+    // Verify zlib RFC 1950 default header (0x78 0x9C) & cipher roundtrip on full 0x630E18 block
+    std::vector<uint8_t> comp_stream;
+    assert(compress_replay_stream(block.data(), block.size(), comp_stream));
+    assert(comp_stream.size() >= 2 && comp_stream[0] == 0x78 && comp_stream[1] == 0x9C);
+    replay_cipher_encrypt(comp_stream.data(), comp_stream.size());
+    replay_cipher_decrypt(comp_stream.data(), comp_stream.size());
+    std::vector<uint8_t> roundtrip_block;
+    assert(decompress_replay_stream(comp_stream.data(), comp_stream.size(), roundtrip_block, AUTHENTIC_LFR_BLOCK_SIZE));
+    assert(roundtrip_block.size() == block.size() && roundtrip_block == block);
+
     replay_free_buffer_slot(block);
     assert(block.empty());
     std::cout << "    Full 6.49 MB replay state pack verified 100%!" << std::endl;

@@ -24,7 +24,7 @@ enum bgm_track_id_t : int32_t {
 // Cross-Platform Modern Background Music Streamer (Replacing DirectShow COM 0x00401C90-0x004025D0)
 class bgm_manager_t {
 public:
-    static constexpr int32_t DEFAULT_VOLUME = 80;
+    static constexpr int32_t DEFAULT_VOLUME = 100; // Matches DAT_0044d000 (0x64) in lf2.exe
 
     bgm_manager_t();
     ~bgm_manager_t();

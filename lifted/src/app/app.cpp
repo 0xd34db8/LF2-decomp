@@ -4416,7 +4416,24 @@ void app_t::enter_battle_setup() {
 }
 
 void app_t::apply_battle_setup_preset(int team_idx, int formation, int ratio_mode, int defense) {
-    static const std::array<int32_t, 11> kUnitIds = { 30, 31, 32, 33, 34, 35, 36, 37, 39, 122, 123 };
+    // Exact unit ID order from .data (0x0044d350)
+    static const std::array<int32_t, 11> kUnitIds = { 30, 31, 33, 34, 39, 32, 35, 36, 37, 122, 123 };
+    // Exact Battle Mode preset tables from .data (0x0044d388 totals, 0x0044d468 actives)
+    static const int32_t kPresetTotals[5][11] = {
+        { 20, 20,  8,  8,  8, 2, 2, 3, 2, 10, 10 }, // 1: Balanced
+        { 42, 42,  2,  8,  0, 0, 0, 3, 0, 10, 10 }, // 2: Inferior
+        {  0, 20, 12, 12,  0, 0, 8, 3, 0, 10, 10 }, // 3: Ranged attack
+        { 20,  0,  4,  0, 10, 8, 0, 3, 6, 10, 10 }, // 4: Melee attack
+        {  0,  0,  0,  0,  0, 9, 8, 3, 8, 10, 10 }, // 5: Giant
+    };
+    static const int32_t kPresetActives[5][11] = {
+        {  7,  7, 4, 4, 4, 1, 1, 1, 1, 3, 3 }, // 1: Balanced
+        { 20, 20, 1, 4, 0, 0, 0, 1, 0, 3, 3 }, // 2: Inferior
+        {  0, 10, 6, 6, 0, 0, 4, 1, 1, 3, 3 }, // 3: Ranged attack
+        { 10,  0, 2, 0, 5, 4, 0, 1, 3, 3, 3 }, // 4: Melee attack
+        {  0,  0, 0, 0, 0, 6, 4, 1, 4, 3, 3 }, // 5: Giant
+    };
+
     m_battle_hud_ctx.slot_count = 11;
     m_battle_hud_ctx.unit_ids = kUnitIds;
 
@@ -4438,26 +4455,17 @@ void app_t::apply_battle_setup_preset(int team_idx, int formation, int ratio_mod
 
     const int base = t * 11;
     for (int i = 0; i < 11; ++i) {
-        int32_t res = 0;
-        int32_t cap = 0;
-        if (f == 0) { // Zero
-            res = 0; cap = 0;
-        } else if (f == 1) { // Balanced
-            if (i < 9) { res = 2 * scale; cap = 2; }
-            else { res = scale; cap = 1; }
-        } else if (f == 2) { // Inferior
-            if (i < 2) { res = 5 * scale; cap = 3; }
-        } else if (f == 3) { // Ranged attack (Hunter/Sorcerer/Jan)
-            if (i == 1 || i == 4 || i == 6) { res = 4 * scale; cap = 3; }
-        } else if (f == 4) { // Melee attack (Bandit/Mark/Jack/Monk/Knight)
-            if (i == 0 || i == 2 || i == 3 || i == 5 || i == 7) { res = 3 * scale; cap = 2; }
-        } else if (f == 5) { // Giant (Knight/Mark)
-            if (i == 7 || i == 2) { res = 3 * scale; cap = 2; }
-        } else if (f == 6) { // Full
-            res = 4 * scale; cap = 3;
+        int32_t active = 0;
+        int32_t reserve = 0;
+        if (f >= 1 && f <= 5) {
+            calculate_squad_quota(kPresetActives[f - 1][i], kPresetTotals[f - 1][i], scale, active, reserve);
+        } else if (f == 6) { // Full (0x00438b40 DAT_0044d760 == 4)
+            active = (i == 7) ? 1 : ((i == 9 || i == 10) ? 3 : 2);
+            reserve = (i == 7) ? 15 : 30;
         }
-        m_battle_hud_ctx.reserve_counts[static_cast<size_t>(base + i)] = res;
-        m_battle_hud_ctx.active_caps[static_cast<size_t>(base + i)] = cap;
+        // Match 0x00438b40 -> DAT_0044d6a8 (total quota when active > 0) / DAT_0044d700 (active cap)
+        m_battle_hud_ctx.reserve_counts[static_cast<size_t>(base + i)] = (active > 0) ? (active + reserve) : 0;
+        m_battle_hud_ctx.active_caps[static_cast<size_t>(base + i)] = active;
     }
 }
 
