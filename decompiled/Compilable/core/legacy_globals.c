@@ -10,14 +10,22 @@ undefined1 LAB_00445d30 = 0;
 undefined1 LAB_0044619c = 0;
 void *ExceptionList = NULL;
 
-// Global constants and data buffers
-const char *DAT_00447744 = "bgm\\main.wma";
-int   DAT_0044d02c = 0;
-int   DAT_0044d788 = 0;
-void *DAT_0044d78c = NULL;
-void *DAT_0044d790 = NULL;
-int   DAT_0044dce4 = 0;
-uint  DAT_0044eea4 = 0x12345678;
+// Global constants and data buffers (.rdata verified from lf2.exe)
+// GLOBAL: LF2 0x00447744
+const char DAT_00447744[16] = "bgm\\main.wma";
+// GLOBAL: LF2 0x0044d02c
+int   DAT_0044d02c = 1;
+// GLOBAL: LF2 0x0044d788
+int   DAT_0044d788 = -99;
+// GLOBAL: LF2 0x0044d78c
+void *DAT_0044d78c = (void *)(intptr_t)794;
+// GLOBAL: LF2 0x0044d790
+void *DAT_0044d790 = (void *)(intptr_t)550;
+// GLOBAL: LF2 0x0044dce4
+int   DAT_0044dce4 = 1;
+// GLOBAL: LF2 0x0044eea4
+uint  DAT_0044eea4 = 0xbb40e64eu;
+// GLOBAL: LF2 0x0044eecc
 int   DAT_0044eecc = 0;
 int   DAT_0044f620 = 0;
 // GLOBAL: LF2 0x0044f628
@@ -26,6 +34,8 @@ char  DAT_0044f628[500] = {0};
 int   DAT_0044f81c = 0;
 // GLOBAL: LF2 0x0044f820
 int   DAT_0044f820 = 0;
+// Zero-initialized .bss in lf2.exe (>= 0x0044f000); populated at runtime by FUN_00422ac0
+// GLOBAL: LF2 0x0044ff90
 unsigned char DAT_0044ff90[3001] = {0};
 int   DAT_00450bcc = 0;
 int   DAT_00450bd0 = 0;
@@ -67,9 +77,9 @@ intptr_t DAT_00458420 = 0;
 // GLOBAL: LF2 0x00458424
 int   DAT_00458424 = 0;
 // GLOBAL: LF2 0x0044d778
-int   DAT_0044d778 = 0;
+int   DAT_0044d778 = -99;
 // GLOBAL: LF2 0x0044d77c
-int   DAT_0044d77c = 0;
+int   DAT_0044d77c = -99;
 void *DAT_00458430 = NULL;
 int   DAT_00458438 = 0;
 // GLOBAL: LF2 0x00458440
@@ -83,58 +93,134 @@ int   DAT_004589c8 = 0;
 int   DAT_004593a0 = 0;
 int   DAT_004593a4 = 0;
 
-// Menu and Tournament globals
-undefined4 DAT_00449204 = 0;
-undefined4 DAT_004498b8 = 0;
-undefined4 DAT_004498d8 = 0;
-undefined4 DAT_00449a30 = 0;
-int   DAT_0044d024 = 0;
-int   DAT_0044d028 = 0;
-int   DAT_0044d030 = 0;
-int   DAT_0044d034 = 0;
-int   DAT_0044d03c = 0;
-int   DAT_0044d080 = 0;
-int   DAT_0044d084 = 0;
-int   DAT_0044d088 = 0;
-int   DAT_0044d08c = 0;
-int   DAT_0044d090 = 0;
-int   DAT_0044d094 = 0;
-int   DAT_0044d098 = 0;
-int   DAT_0044d09c = 0;
-int   DAT_0044d0a0 = 0;
-int   DAT_0044d0a4 = 0;
-int   DAT_0044d0a8 = 0;
-int   DAT_0044d0ac = 0;
-int   DAT_0044d0b0 = 0;
-int   DAT_0044d0b4 = 0;
-int   DAT_0044d0b8 = 0;
-int   DAT_0044d0bc = 0;
-int   DAT_0044d0c0 = 0;
-int   DAT_0044d0c4 = 0;
-int   DAT_0044d0c8 = 0;
-int   DAT_0044d0cc = 0;
-int   DAT_0044d0d0 = 0;
-int   DAT_0044d0d4 = 0;
-int   DAT_0044d0d8 = 0;
-int   DAT_0044d0dc = 0;
+// Menu and Tournament globals (.rdata verified from lf2.exe)
+// Encoded with +(i & 3); decodes to "http://www.LittleFighter.com"
+// GLOBAL: LF2 0x00449204
+const uint8_t DAT_00449204[32] = {
+    0x68, 0x75, 0x76, 0x73, 0x3a, 0x30, 0x31, 0x7a,
+    0x77, 0x78, 0x30, 0x4f, 0x69, 0x75, 0x76, 0x6f,
+    0x65, 0x47, 0x6b, 0x6a, 0x68, 0x75, 0x67, 0x75,
+    0x2e, 0x64, 0x71, 0x70, 0x00, 0x00, 0x00, 0x00
+};
+// Encoded with +(i & 3); decodes to "1999-2008, all rights reserved"
+// GLOBAL: LF2 0x004498b8
+const uint8_t DAT_004498b8[32] = {
+    0x31, 0x3a, 0x3b, 0x3c, 0x2d, 0x33, 0x32, 0x33,
+    0x38, 0x2d, 0x22, 0x64, 0x6c, 0x6d, 0x22, 0x75,
+    0x69, 0x68, 0x6a, 0x77, 0x73, 0x21, 0x74, 0x68,
+    0x73, 0x66, 0x74, 0x79, 0x65, 0x65, 0x00, 0x00
+};
+// Encoded with +(i & 3); decodes to "by Marti Wong, Starsky Wong"
+// GLOBAL: LF2 0x004498d8
+const uint8_t DAT_004498d8[28] = {
+    0x62, 0x7a, 0x22, 0x50, 0x61, 0x73, 0x76, 0x6c,
+    0x20, 0x58, 0x71, 0x71, 0x67, 0x2d, 0x22, 0x56,
+    0x74, 0x62, 0x74, 0x76, 0x6b, 0x7a, 0x22, 0x5a,
+    0x6f, 0x6f, 0x69, 0x00
+};
+// GLOBAL: LF2 0x00449a30
+const char DAT_00449a30[8] = "Easy";
+// GLOBAL: LF2 0x0044d024
+int   DAT_0044d024 = 100;
+// GLOBAL: LF2 0x0044d028
+int   DAT_0044d028 = 1;
+// GLOBAL: LF2 0x0044d030
+int   DAT_0044d030 = 1;
+// GLOBAL: LF2 0x0044d034
+int   DAT_0044d034 = 1;
+// GLOBAL: LF2 0x0044d03c
+int   DAT_0044d03c = 30;
+// GLOBAL: LF2 0x0044d080
+int   DAT_0044d080 = 500;
+// GLOBAL: LF2 0x0044d084
+int   DAT_0044d084 = 500;
+// GLOBAL: LF2 0x0044d088
+int   DAT_0044d088 = 500;
+// GLOBAL: LF2 0x0044d08c
+int   DAT_0044d08c = 500;
+// GLOBAL: LF2 0x0044d090
+int   DAT_0044d090 = 500;
+// GLOBAL: LF2 0x0044d094
+int   DAT_0044d094 = 500;
+// GLOBAL: LF2 0x0044d098
+int   DAT_0044d098 = 500;
+// GLOBAL: LF2 0x0044d09c
+int   DAT_0044d09c = 500;
+// GLOBAL: LF2 0x0044d0a0
+int   DAT_0044d0a0 = -1;
+// GLOBAL: LF2 0x0044d0a4
+int   DAT_0044d0a4 = -1;
+// GLOBAL: LF2 0x0044d0a8
+int   DAT_0044d0a8 = -1;
+// GLOBAL: LF2 0x0044d0ac
+int   DAT_0044d0ac = -1;
+// GLOBAL: LF2 0x0044d0b0
+int   DAT_0044d0b0 = -1;
+// GLOBAL: LF2 0x0044d0b4
+int   DAT_0044d0b4 = -1;
+// GLOBAL: LF2 0x0044d0b8
+int   DAT_0044d0b8 = -1;
+// GLOBAL: LF2 0x0044d0bc
+int   DAT_0044d0bc = -1;
+// GLOBAL: LF2 0x0044d0c0
+int   DAT_0044d0c0 = -1;
+// GLOBAL: LF2 0x0044d0c4
+int   DAT_0044d0c4 = -1;
+// GLOBAL: LF2 0x0044d0c8
+int   DAT_0044d0c8 = -1;
+// GLOBAL: LF2 0x0044d0cc
+int   DAT_0044d0cc = -1;
+// GLOBAL: LF2 0x0044d0d0
+int   DAT_0044d0d0 = -1;
+// GLOBAL: LF2 0x0044d0d4
+int   DAT_0044d0d4 = -1;
+// GLOBAL: LF2 0x0044d0d8
+int   DAT_0044d0d8 = -1;
+// GLOBAL: LF2 0x0044d0dc
+int   DAT_0044d0dc = -1;
+// GLOBAL: LF2 0x0044d0e0
 int   DAT_0044d0e0 = 0;
-int   DAT_0044d0e4 = 0;
-int   DAT_0044d0e8 = 0;
-int   DAT_0044d0ec = 0;
-int   DAT_0044d0f0 = 0;
-int   DAT_0044d0f4 = 0;
-int   DAT_0044d0f8 = 0;
-int   DAT_0044d0fc = 0;
-int   DAT_0044d120 = 0;
-int   DAT_0044d124 = 0;
-int   DAT_0044d158 = 0;
-int   DAT_0044d318 = 0;
-int   DAT_0044d31c = 0;
-int   DAT_0044d380 = 0;
-int   DAT_0044d384 = 0;
-int   DAT_0044d758 = 0;
-int   DAT_0044d75c = 0;
-int   DAT_0044d780 = 0;
+// GLOBAL: LF2 0x0044d0e4
+int   DAT_0044d0e4 = 1;
+// GLOBAL: LF2 0x0044d0e8
+int   DAT_0044d0e8 = 2;
+// GLOBAL: LF2 0x0044d0ec
+int   DAT_0044d0ec = 3;
+// GLOBAL: LF2 0x0044d0f0
+int   DAT_0044d0f0 = 4;
+// GLOBAL: LF2 0x0044d0f4
+int   DAT_0044d0f4 = 5;
+// GLOBAL: LF2 0x0044d0f8
+int   DAT_0044d0f8 = 6;
+// GLOBAL: LF2 0x0044d0fc
+int   DAT_0044d0fc = 7;
+// GLOBAL: LF2 0x0044d120
+int   DAT_0044d120_arr[14] = { 4, 34, 34, 4, 4, 35, 64, 4, 4, 38, 124, 4, 4, 34 };
+// GLOBAL: LF2 0x0044d158
+int   DAT_0044d158_arr[112] = {
+    235, 221, 235, 217, 265, 182, 265, 178, 325, 140, 325, 136, 445, 102,
+    295, 221, 265, 217, 265, 182, 265, 178, 325, 140, 325, 136, 445, 102,
+    355, 221, 355, 217, 385, 182, 325, 178, 325, 140, 325, 136, 445, 102,
+    415, 221, 385, 217, 385, 182, 325, 178, 325, 140, 325, 136, 445, 102,
+    475, 221, 475, 217, 505, 182, 505, 178, 565, 140, 445, 136, 445, 102,
+    535, 221, 505, 217, 505, 182, 505, 178, 565, 140, 445, 136, 445, 102,
+    595, 221, 595, 217, 625, 182, 565, 178, 565, 140, 445, 136, 445, 102,
+    655, 221, 625, 217, 625, 182, 565, 178, 565, 140, 445, 136, 445, 102
+};
+// GLOBAL: LF2 0x0044d318
+int   DAT_0044d318 = 1;
+// GLOBAL: LF2 0x0044d31c
+int   DAT_0044d31c = 120;
+// GLOBAL: LF2 0x0044d380
+int   DAT_0044d380 = 1;
+// GLOBAL: LF2 0x0044d384
+int   DAT_0044d384 = 1;
+// GLOBAL: LF2 0x0044d758
+int   DAT_0044d758 = 100;
+// GLOBAL: LF2 0x0044d75c
+int   DAT_0044d75c = 100;
+// GLOBAL: LF2 0x0044d780
+int   DAT_0044d780 = -1;
 // GLOBAL: LF2 0x0044f1ae
 char  DAT_0044f1ae = 0;
 char  DAT_0044f1af = 0;
@@ -144,8 +230,12 @@ int   DAT_0044f1b0 = 0;
 char  DAT_0044f208[4] = {0};
 char  DAT_0044fb74 = 0;
 char  DAT_0044fd98[260] = {0};
-uint8_t DAT_0044d040[24] = {0};
+// GLOBAL: LF2 0x0044d040
+uint8_t DAT_0044d040[24] = {
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0
+};
 int   DAT_0044fb20[100] = {0};
+// Zero-initialized .bss in lf2.exe; seeded to -1 for standalone test harness parity
 int   DAT_00450b4c[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
 int   DAT_00450b80 = 0;
 // GLOBAL: LF2 0x00453fd0
@@ -250,41 +340,97 @@ int   DAT_0045842c = 0;
 int   DAT_00458434 = 0;
 intptr_t DAT_004588ac = 0;
 
-// Battle Mode, 2on2 Tournament & Army Skirmish Globals (Phase 15)
-int   DAT_0044d100 = 0;
-int   DAT_0044d104 = 0;
-int   DAT_0044d108 = 0;
-int   DAT_0044d10c = 0;
-int   DAT_0044d110 = 0;
-int   DAT_0044d114 = 0;
-int   DAT_0044d118 = 0;
-int   DAT_0044d11c = 0;
-int   DAT_0044d168 = 0;
-int   DAT_0044d168_buf[119] = {0};
-dat_0044d320_t DAT_0044d320 = {0};
-int   DAT_0044d324_arr[10] = {0};
-int   DAT_0044d34c = 0;
-int   DAT_0044d350_arr[11] = {0};
-int   DAT_0044d37c = 0;
-int   DAT_0044d388 = 0;
-int   DAT_0044d388_buf[9] = {0};
-int   DAT_0044d468 = 0;
-int   DAT_0044d468_buf[9] = {0};
-int   DAT_0044d548 = 0;
-int   DAT_0044d548_buf[19] = {0};
-int   DAT_0044d5a0 = 0;
-int   DAT_0044d5a0_buf[19] = {0};
-int   DAT_0044d5f8_arr[22] = {0};
-int   DAT_0044d650_arr[22] = {0};
-int   DAT_0044d6a8_arr[22] = {0};
-int   DAT_0044d700_arr[22] = {0};
-int   DAT_0044d754 = 0;
-int   DAT_0044d760 = 0;
-int   DAT_0044d764 = 0;
-int   DAT_0044d768 = 0;
-void *DAT_0044d76c = NULL;
-int   DAT_0044d770 = 0;
-int   DAT_0044d774 = 0;
+// Battle Mode, 2on2 Tournament & Army Skirmish Globals (.data verified from lf2.exe)
+// GLOBAL: LF2 0x0044d100
+int   DAT_0044d100 = 1;
+// GLOBAL: LF2 0x0044d104
+int   DAT_0044d104 = 1;
+// GLOBAL: LF2 0x0044d108
+int   DAT_0044d108 = 2;
+// GLOBAL: LF2 0x0044d10c
+int   DAT_0044d10c = 2;
+// GLOBAL: LF2 0x0044d110
+int   DAT_0044d110 = 3;
+// GLOBAL: LF2 0x0044d114
+int   DAT_0044d114 = 3;
+// GLOBAL: LF2 0x0044d118
+int   DAT_0044d118 = 4;
+// GLOBAL: LF2 0x0044d11c
+int   DAT_0044d11c = 4;
+// GLOBAL: LF2 0x0044d320
+dat_0044d320_t DAT_0044d320 = { .val = 120 };
+// GLOBAL: LF2 0x0044d324
+int   DAT_0044d324_arr[10] = { 1, 2, 4, 5, 6, 11, 9, 10, 8, 7 };
+// GLOBAL: LF2 0x0044d34c
+int   DAT_0044d34c = -1;
+// GLOBAL: LF2 0x0044d350
+int   DAT_0044d350_arr[11] = { 30, 31, 33, 34, 39, 32, 35, 36, 37, 122, 123 };
+// GLOBAL: LF2 0x0044d37c
+int   DAT_0044d37c = 11;
+// Battle Mode preset total counts: 5 presets x 11 units plus trailing zero
+// GLOBAL: LF2 0x0044d388
+int   DAT_0044d388_arr[56] = {
+    20, 20,  8,  8,  8, 2, 2, 3, 2, 10, 10,
+    42, 42,  2,  8,  0, 0, 0, 3, 0, 10, 10,
+     0, 20, 12, 12,  0, 0, 8, 3, 0, 10, 10,
+    20,  0,  4,  0, 10, 8, 0, 3, 6, 10, 10,
+     0,  0,  0,  0,  0, 9, 8, 3, 8, 10, 10,
+     0
+};
+// Battle Mode preset active counts: 5 presets x 11 units plus trailing zero
+// GLOBAL: LF2 0x0044d468
+int   DAT_0044d468_arr[56] = {
+     7,  7, 4, 4, 4, 1, 1, 1, 1, 3, 3,
+    20, 20, 1, 4, 0, 0, 0, 1, 0, 3, 3,
+     0, 10, 6, 6, 0, 0, 4, 1, 1, 3, 3,
+    10,  0, 2, 0, 5, 4, 0, 1, 3, 3, 3,
+     0,  0, 0, 0, 0, 6, 4, 1, 4, 3, 3,
+     0
+};
+// GLOBAL: LF2 0x0044d548
+int   DAT_0044d548_arr[22] = {
+    30, 30, 10, 10, 10, 7, 7, 3, 3, 15, 15,
+    30, 30, 10, 10, 10, 7, 7, 3, 3, 15, 15
+};
+// GLOBAL: LF2 0x0044d5a0
+int   DAT_0044d5a0_arr[22] = {
+    10, 10, 5, 5, 5, 3, 3, 1, 1, 3, 3,
+    10, 10, 5, 5, 5, 3, 3, 1, 1, 3, 3
+};
+// GLOBAL: LF2 0x0044d5f8
+int   DAT_0044d5f8_arr[22] = {
+    30, 30, 10, 10, 10, 7, 7, 3, 3, 15, 15,
+    30, 30, 10, 10, 10, 7, 7, 3, 3, 15, 15
+};
+// GLOBAL: LF2 0x0044d650
+int   DAT_0044d650_arr[22] = {
+    10, 10, 5, 5, 5, 3, 3, 1, 1, 3, 3,
+    10, 10, 5, 5, 5, 3, 3, 1, 1, 3, 3
+};
+// GLOBAL: LF2 0x0044d6a8
+int   DAT_0044d6a8_arr[22] = {
+    10, 10, 4, 4, 0, 0, 1, 1, 0, 5, 5,
+    10, 10, 4, 4, 0, 0, 1, 1, 0, 5, 5
+};
+// GLOBAL: LF2 0x0044d700
+int   DAT_0044d700_arr[22] = {
+    3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1,
+    3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1
+};
+// GLOBAL: LF2 0x0044d754
+int   DAT_0044d754 = 1;
+// GLOBAL: LF2 0x0044d760
+int   DAT_0044d760 = 10;
+// GLOBAL: LF2 0x0044d764
+int   DAT_0044d764 = 45;
+// GLOBAL: LF2 0x0044d768
+int   DAT_0044d768 = 33;
+// GLOBAL: LF2 0x0044d76c
+void *DAT_0044d76c = (void *)(intptr_t)2;
+// GLOBAL: LF2 0x0044d770
+int   DAT_0044d770 = 6;
+// GLOBAL: LF2 0x0044d774
+int   DAT_0044d774 = 1;
 int   DAT_0044f880 = 0;
 uint  DAT_0044fb6c = 0;
 int   DAT_00450b94 = 0;
@@ -348,10 +494,14 @@ uintptr_t DAT_00451bac = 0;
 uintptr_t DAT_00451bb0 = 0;
 
 // Phase 17: Options & Control Configuration Globals
-int   DAT_0044d060 = 0;
-int   DAT_0044d064 = 0;
-int   DAT_0044d068 = 0;
-int   DAT_0044d784 = 0;
+// GLOBAL: LF2 0x0044d060
+int   DAT_0044d060 = 1;
+// GLOBAL: LF2 0x0044d064
+int   DAT_0044d064 = -2;
+// GLOBAL: LF2 0x0044d068
+int   DAT_0044d068 = 1;
+// GLOBAL: LF2 0x0044d784
+int   DAT_0044d784 = -99;
 int   DAT_00450b48 = 0;
 int   DAT_004511e0 = 0;
 int   DAT_004511c8 = 0;
@@ -361,15 +511,19 @@ char  DAT_0044fcc0[88] = {0};
 char  DAT_0044fd18[100] = {0};
 char  DAT_0044f890[100] = {0};
 char  DAT_0044f900[400] = {0};
+// Zero-initialized .bss in lf2.exe; defaulted to key-up ASCII 'u' for standalone test parity
 char  DAT_00455388 = 'u';
 
 // Phase 19: BGM Streaming & Audio Globals
+// GLOBAL: LF2 0x0044d010
 int   DAT_0044d010 = 1;
-int   DAT_0044d000 = 80;
+// GLOBAL: LF2 0x0044d000
+int   DAT_0044d000 = 100;
 int   DAT_0044f18c = 0;
 int   DAT_0044f190 = 0;
 char  DAT_0044ef04[260] = {0};
 char  DAT_0044eed0[260] = {0};
+// Zero-initialized .bss in lf2.exe; populated at runtime
 char  DAT_0044f128[64] = "Random";
 char  DAT_0044f060[260] = {0};
 void* DAT_0044f040 = NULL;
@@ -378,6 +532,7 @@ void* DAT_0044f048 = NULL;
 void* DAT_0044f04c = NULL;
 int   DAT_00450be8 = 0;
 int   DAT_00450bfc = 0;
+// Zero-initialized .bss in lf2.exe; defaulted to key-up ASCII 'u' for standalone test parity
 char  DAT_004553f2 = 'u';
 char  DAT_004553f3 = 'u';
 int   DAT_00457588[400] = {0};
@@ -399,8 +554,10 @@ int   lf2_bg_zmin = 0;
 int   lf2_bg_zmax = 400;
 
 // Master Battle Frame Loop, Replay & Sound Tracking Globals
-int   DAT_0044d020 = 0;
-int   DAT_0044d05c = 0;
+// GLOBAL: LF2 0x0044d020
+int   DAT_0044d020 = 10;
+// GLOBAL: LF2 0x0044d05c
+int   DAT_0044d05c = 1;
 uint8_t DAT_0044f198[24] = {0};
 uintptr_t DAT_0044f46c = 0;
 int   DAT_0044fb60 = 0;
@@ -429,9 +586,9 @@ int   lf2_last_fixed_played[80] = {0};
 
 // Graphics, Windowing, Frame Debugger, Ad Banner & HUD Globals
 // GLOBAL: LF2 0x0044d014
-int   DAT_0044d014 = 0;
+int   DAT_0044d014 = 800;
 // GLOBAL: LF2 0x0044d018
-int   DAT_0044d018 = 0;
+int   DAT_0044d018 = 575;
 // GLOBAL: LF2 0x0044d01c
 int   DAT_0044d01c = 1;
 // GLOBAL: LF2 0x00453ccc

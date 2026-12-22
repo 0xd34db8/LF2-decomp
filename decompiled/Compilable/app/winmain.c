@@ -79,7 +79,7 @@ undefined4 FUN_0043cf40(undefined4 param_1,undefined4 param_2,undefined4 param_3
 
           ptVar3->tm_mday,ptVar3->tm_hour,ptVar3->tm_min,ptVar3->tm_sec);
 
-  FUN_00402020(&DAT_00447744);
+  FUN_00402020(DAT_00447744);
 
   hCursor = LoadCursorA((HINSTANCE)0x0,(LPCSTR)0x7f00);
 
