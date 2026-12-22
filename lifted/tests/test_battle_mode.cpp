@@ -393,13 +393,26 @@ static void test_app_battle_setup_and_live_spawner() {
 
     assert(app.load_game_manifest(tmp_data, tmp_stg, false));
 
-    // Enter BATTLE_SETUP, configure Zero + custom troop counts (Team 1: 1 Bandit; Team 2: 1 Knight)
+    // Enter BATTLE_SETUP, verify exact 0x0044d350 unit order and 0x0044d388/0x0044d468 presets
     app.enter_battle_setup();
     assert(app.get_scene() == scene_t::BATTLE_SETUP);
+    app.apply_battle_setup_preset(0, 1, 2, 150); // Balanced L (scale=3): Bandit total=20, active=7
+    const std::array<int32_t, 11> exp_ids = { 30, 31, 33, 34, 39, 32, 35, 36, 37, 122, 123 };
+    assert(app.get_battle_hud_context().unit_ids == exp_ids);
+    assert(app.get_battle_hud_context().reserve_counts[0] == 20);
+    assert(app.get_battle_hud_context().active_caps[0] == 7);
+    app.apply_battle_setup_preset(0, 2, 2, 150); // Inferior L (scale=3): Bandit total=42, active=20
+    assert(app.get_battle_hud_context().reserve_counts[0] == 42);
+    assert(app.get_battle_hud_context().active_caps[0] == 20);
+    app.apply_battle_setup_preset(0, 6, 2, 150); // Full: slot 7 total=16/active=1, slot 9 total=33/active=3
+    assert(app.get_battle_hud_context().reserve_counts[7] == 16 && app.get_battle_hud_context().active_caps[7] == 1);
+    assert(app.get_battle_hud_context().reserve_counts[9] == 33 && app.get_battle_hud_context().active_caps[9] == 3);
+
+    // Configure Zero + custom troop counts (Team 1: 1 Bandit at slot 0; Team 2: 1 Knight at slot 8)
     app.apply_battle_setup_preset(0, 0, 0, 150);
     app.apply_battle_setup_preset(1, 0, 0, 100);
-    app.adjust_battle_unit_count(0, 0, 1); // Bandit slot 0 -> 1 reserve
-    app.adjust_battle_unit_count(1, 7, 1); // Knight slot 7 -> 1 reserve
+    app.adjust_battle_unit_count(0, 0, 1); // Bandit (30) slot 0 -> 1 reserve
+    app.adjust_battle_unit_count(1, 8, 1); // Knight (37) slot 8 -> 1 reserve
     app.render();
 
     app.set_selected_bg_id(4);
