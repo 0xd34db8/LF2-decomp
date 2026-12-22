@@ -24,6 +24,59 @@ int main() {
     assert(FUN_004034e0(-2147483647) == 2147483647);
     printf("    [PASS] 0x004034e0 returned exact absolute values across all sign bit cases.\n");
 
+    // 1b. Verify authentic .rdata / .data initializers before any test mutates globals
+    printf("[+] Verifying Reconciled .rdata/.data Initializers from lf2.exe...\n");
+    assert(strcmp(DAT_00447744, "bgm\\main.wma") == 0);
+    assert(strcmp(DAT_00449a30, "Easy") == 0);
+    {
+        char dec[32];
+        size_t i;
+        for (i = 0; DAT_00449204[i] != 0; ++i) dec[i] = (char)(DAT_00449204[i] - (uint8_t)(i & 3));
+        dec[i] = '\0';
+        assert(strcmp(dec, "http://www.LittleFighter.com") == 0);
+        for (i = 0; DAT_004498b8[i] != 0; ++i) dec[i] = (char)(DAT_004498b8[i] - (uint8_t)(i & 3));
+        dec[i] = '\0';
+        assert(strcmp(dec, "1999-2008, all rights reserved") == 0);
+        for (i = 0; DAT_004498d8[i] != 0; ++i) dec[i] = (char)(DAT_004498d8[i] - (uint8_t)(i & 3));
+        dec[i] = '\0';
+        assert(strcmp(dec, "by Marti Wong, Starsky Wong") == 0);
+    }
+    assert(DAT_0044d000 == 100 && DAT_0044d010 == 1);
+    assert(DAT_0044d014 == 800 && DAT_0044d018 == 575 && DAT_0044d01c == 1);
+    assert(DAT_0044d020 == 10 && DAT_0044d024 == 100);
+    assert(DAT_0044d028 == 1 && DAT_0044d02c == 1 && DAT_0044d030 == 1 && DAT_0044d034 == 1 && DAT_0044d03c == 30);
+    for (int i = 0; i < 20; ++i) assert(DAT_0044d040[i] == 1);
+    for (int i = 20; i < 24; ++i) assert(DAT_0044d040[i] == 0);
+    assert(DAT_0044d05c == 1 && DAT_0044d060 == 1 && DAT_0044d064 == -2 && DAT_0044d068 == 1);
+    assert(DAT_0044d080 == 500 && DAT_0044d09c == 500);
+    assert(DAT_0044d0a0 == -1 && DAT_0044d0dc == -1);
+    assert(DAT_0044d0e0 == 0 && DAT_0044d0fc == 7);
+    assert(DAT_0044d100 == 1 && DAT_0044d104 == 1 && DAT_0044d108 == 2 && DAT_0044d11c == 4);
+    assert(DAT_0044d120_arr[0] == 4 && DAT_0044d120_arr[1] == 34 && DAT_0044d120_arr[13] == 34);
+    assert(DAT_0044d158_arr[0] == 235 && DAT_0044d158_arr[1] == 221 && DAT_0044d158_arr[111] == 102);
+    assert(DAT_0044d318 == 1 && DAT_0044d31c == 120 && DAT_0044d320.val == 120);
+    {
+        const int exp_hero_bag[10] = { 1, 2, 4, 5, 6, 11, 9, 10, 8, 7 };
+        const int exp_unit_ids[11] = { 30, 31, 33, 34, 39, 32, 35, 36, 37, 122, 123 };
+        assert(memcmp(DAT_0044d324_arr, exp_hero_bag, sizeof(exp_hero_bag)) == 0);
+        assert(DAT_0044d34c == -1);
+        assert(memcmp(DAT_0044d350_arr, exp_unit_ids, sizeof(exp_unit_ids)) == 0);
+    }
+    assert(DAT_0044d37c == 11 && DAT_0044d380 == 1 && DAT_0044d384 == 1);
+    assert(DAT_0044d388_arr[0] == 20 && DAT_0044d388_arr[11] == 42 && DAT_0044d388_arr[54] == 10 && DAT_0044d388_arr[55] == 0);
+    assert(DAT_0044d468_arr[0] == 7 && DAT_0044d468_arr[11] == 20 && DAT_0044d468_arr[54] == 3 && DAT_0044d468_arr[55] == 0);
+    assert(DAT_0044d548_arr[0] == 30 && DAT_0044d548_arr[11] == 30);
+    assert(DAT_0044d5a0_arr[0] == 10 && DAT_0044d5a0_arr[11] == 10);
+    assert(DAT_0044d5f8_arr[0] == 30 && DAT_0044d650_arr[0] == 10);
+    assert(DAT_0044d6a8_arr[0] == 10 && DAT_0044d700_arr[0] == 3);
+    assert(DAT_0044d754 == 1 && DAT_0044d758 == 100 && DAT_0044d75c == 100);
+    assert(DAT_0044d760 == 10 && DAT_0044d764 == 45 && DAT_0044d768 == 33);
+    assert((intptr_t)DAT_0044d76c == 2 && DAT_0044d770 == 6 && DAT_0044d774 == 1);
+    assert(DAT_0044d778 == -99 && DAT_0044d77c == -99 && DAT_0044d780 == -1 && DAT_0044d784 == -99 && DAT_0044d788 == -99);
+    assert((intptr_t)DAT_0044d78c == 794 && (intptr_t)DAT_0044d790 == 550);
+    assert(DAT_0044dce4 == 1 && DAT_0044eea4 == 0xbb40e64eu);
+    printf("    [PASS] All reconciled .rdata/.data initializers matched lf2.exe 1:1.\n");
+
     // 2. Test 2D Bounding Box Overlap Check (0x004171c0)
     // Prototype: FUN_004171c0(bdy_x, bdy_y, bdy_w, bdy_h, itr_x, itr_y, itr_w, itr_h)
     printf("[+] Testing Decompiled 2D Box Overlap Check (0x004171c0)...\n");
@@ -228,6 +281,29 @@ int main() {
     assert(uncomp_res == 0);
     assert(uncomp_sz == sizeof(raw_replay));
     assert(memcmp(raw_replay, uncomp_buf, sizeof(raw_replay)) == 0);
+
+    // Full 0x630E18 replay block zlib 1.1.4 / 1.3.1 stream header & roundtrip check
+    {
+        const unsigned long blk_sz = 0x630e18UL;
+        uint8_t *blk = (uint8_t *)calloc(1, blk_sz);
+        uint8_t *blk_comp = (uint8_t *)malloc(0x631200UL);
+        uint8_t *blk_out = (uint8_t *)malloc(blk_sz);
+        assert(blk && blk_comp && blk_out);
+        blk[0] = 1;
+        for (size_t i = 0; i < 3000; ++i) blk[0x8c8 + i] = (uint8_t)((i * 37 + 1) & 0xff);
+        unsigned long bc_sz = 0x631200UL;
+        assert(FUN_0043f4b0(blk_comp, &bc_sz, blk, blk_sz) == 0);
+        // RFC 1950 default compression header (CMF=0x78, FLG=0x9c) matching LF2 v2.0 .lfr files
+        assert(bc_sz >= 2 && blk_comp[0] == 0x78 && blk_comp[1] == 0x9c);
+        lf2_replay_cipher_encrypt(blk_comp, bc_sz);
+        lf2_replay_cipher_decrypt(blk_comp, bc_sz);
+        unsigned long bo_sz = blk_sz;
+        assert(FUN_0043f4d0(blk_out, &bo_sz, blk_comp, bc_sz) == 0);
+        assert(bo_sz == blk_sz && memcmp(blk, blk_out, blk_sz) == 0);
+        free(blk);
+        free(blk_comp);
+        free(blk_out);
+    }
     printf("    [PASS] Zlib compression + cipher obfuscation roundtrip succeeded 100%%.\n");
 
     // 12. Test Phase 19: BGM State Machine & Track Dispatcher (FUN_00402020 - FUN_004025d0)

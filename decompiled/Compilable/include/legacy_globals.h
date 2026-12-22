@@ -18,7 +18,7 @@ extern void *ExceptionList;
 #define LAB_0043b3d0 FUN_0043b3d0
 
 // Global constants and data buffers
-extern const char *DAT_00447744;
+extern const char DAT_00447744[16];
 extern int   DAT_0044d02c;
 extern int   DAT_0044d788;
 extern void *DAT_0044d78c;
@@ -98,10 +98,10 @@ extern int   DAT_004593a0;
 extern int   DAT_004593a4;
 
 // Menu and Tournament globals
-extern undefined4 DAT_00449204;
-extern undefined4 DAT_004498b8;
-extern undefined4 DAT_004498d8;
-extern undefined4 DAT_00449a30;
+extern const uint8_t DAT_00449204[32];
+extern const uint8_t DAT_004498b8[32];
+extern const uint8_t DAT_004498d8[28];
+extern const char    DAT_00449a30[8];
 extern int   DAT_0044d024;
 extern int   DAT_0044d028;
 extern int   DAT_0044d030;
@@ -159,9 +159,11 @@ extern int   DAT_0044d0f8;
 #define _DAT_0044d0f8 DAT_0044d0f8
 extern int   DAT_0044d0fc;
 #define _DAT_0044d0fc DAT_0044d0fc
-extern int   DAT_0044d120;
-extern int   DAT_0044d124;
-extern int   DAT_0044d158;
+extern int   DAT_0044d120_arr[14];
+#define DAT_0044d120 (DAT_0044d120_arr[0])
+#define DAT_0044d124 (DAT_0044d120_arr[1])
+extern int   DAT_0044d158_arr[112];
+#define DAT_0044d158 (DAT_0044d158_arr[0])
 extern int   DAT_0044d318;
 extern int   DAT_0044d31c;
 extern int   DAT_0044d380;
@@ -333,7 +335,7 @@ extern int   DAT_0044d118;
 #define _DAT_0044d118 DAT_0044d118
 extern int   DAT_0044d11c;
 #define _DAT_0044d11c DAT_0044d11c
-extern int   DAT_0044d168;
+#define DAT_0044d168 (DAT_0044d158_arr[4])
 extern dat_0044d320_t DAT_0044d320;
 extern int   DAT_0044d324_arr[10];
 #define DAT_0044d324 (DAT_0044d324_arr[0])
@@ -350,10 +352,14 @@ extern int   DAT_0044d34c;
 extern int   DAT_0044d350_arr[11];
 #define DAT_0044d350 (DAT_0044d350_arr[0])
 extern int   DAT_0044d37c;
-extern int   DAT_0044d388;
-extern int   DAT_0044d468;
-extern int   DAT_0044d548;
-extern int   DAT_0044d5a0;
+extern int   DAT_0044d388_arr[56];
+#define DAT_0044d388 (DAT_0044d388_arr[0])
+extern int   DAT_0044d468_arr[56];
+#define DAT_0044d468 (DAT_0044d468_arr[0])
+extern int   DAT_0044d548_arr[22];
+#define DAT_0044d548 (DAT_0044d548_arr[0])
+extern int   DAT_0044d5a0_arr[22];
+#define DAT_0044d5a0 (DAT_0044d5a0_arr[0])
 extern int   DAT_0044d5f8_arr[22];
 #define DAT_0044d5f8 (DAT_0044d5f8_arr[0])
 #define DAT_0044d610 (DAT_0044d5f8_arr[6])
