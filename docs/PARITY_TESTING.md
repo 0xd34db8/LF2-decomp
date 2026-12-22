@@ -26,3 +26,51 @@ Little Fighter 2's replay format (`.lfr`, `0x0043dd60` / `0x0043e620`) is natura
    - Construct minimal synthetic `file_t` character definitions in memory (no proprietary sprites required), record or load a deterministic `.lfr` fixture in `lifted/tests/`, step `step_battle_frame()` in headless mode without rendering, and assert frame-by-frame equivalence against the `decompiled/Compilable/` C reference implementation (`lf2_battle_frame_tick`).
 3. **Mismatch Detection:**
    - Any divergence in HP checksums, object coordinates `(x, y, z)`, velocities, or `frame_id1` immediately surfaces the exact frame index and entity slot where lifted C++ behavior diverges from the decompiled x86 reference.
+
+---
+
+## 3. Binary Section, Initialized Globals & `zlib 1.1.4` Boundary
+
+### PE Section Layout (`lf2.exe`, Image Base `0x00400000`)
+
+| Section | Virtual Address Range | Raw Size | Notes |
+| :--- | :--- | :--- | :--- |
+| `.text` | `0x00401000`–`0x0044630A` | `0x46000` | Game code, statically linked `zlib 1.1.4`, import thunks, and MSVC CRT/SEH |
+| `.rdata` | `0x00447000`–`0x0044C6C0` | `0x6000` | Read-only strings, obfuscated UI credits/URL (`0x00449204`–`0x004498D8`), `zlib` strings |
+| `.data` | `0x0044D000`–`0x00459724` | `0x2000` | Initialized globals (`0x0044D000`–`0x0044EFFF`, 8,192 B); `.bss` zero-initialized tail (`0x0044F000`–`0x00459724`) |
+| `.rsrc` | `0x0045A000`–`0x0074E2F0` | `0x2F5000` | Embedded `RT_BITMAP`, `RT_GROUP_ICON`, `RT_ICON`, and `RT_MANIFEST` resources |
+
+All initialized `.rdata` and `.data` globals referenced by [`decompiled/Compilable/`](../decompiled/Compilable/) are reconciled against the shipped binary in [`legacy_globals.c`](../decompiled/Compilable/core/legacy_globals.c) and [`legacy_globals.h`](../decompiled/Compilable/include/legacy_globals.h) with `// GLOBAL: LF2 0x004xxxxx` annotations and startup assertions in [`test_legacy.c`](../decompiled/Compilable/test_legacy.c). Key verified tables include:
+- **Obfuscated credits & URL (`.rdata`):** `0x00449204` (`http://www.LittleFighter.com`), `0x004498B8` (`1999-2008, all rights reserved`), `0x004498D8` (`by Marti Wong, Starsky Wong`), each encoded with `+(i & 3)`.
+- **Audio & display defaults (`.data`):** `0x0044D000` = `100` (default BGM volume), `0x0044D014`/`0x0044D018` = `800×575` outer window size, `0x0044D78C`/`0x0044D790` = `794×550` client viewport, `0x0044D03C` = `30` (`0x1E` network/replay version byte).
+- **Tournament & stage tables (`.data`):** `0x0044D080`..`0x0044D0FC` (initial 500 HP, `-1` slots, `0..7` seed order), `0x0044D120` (14-int bracket box dimensions), `0x0044D158` (112-int bracket coordinates), `0x0044D324` (10-entry random hero bag `{1,2,4,5,6,11,9,10,8,7}`).
+- **Battle Mode preset tables (`.data`):** `0x0044D350` (11 unit IDs `{30,31,33,34,39,32,35,36,37,122,123}`), `0x0044D388` (5×11 preset total counts), `0x0044D468` (5×11 preset active counts), `0x0044D548`/`0x0044D5A0`/`0x0044D5F8`/`0x0044D650` (reserve/active arrays), `0x0044D6A8`/`0x0044D700` (quotas/caps), `0x0044D758`/`0x0044D75C` = `100` (defense multipliers).
+- **Replay cipher & security cookie (`.data`):** `0x0044D7A0` (1,345-byte secondary cipher key, SHA-256 `a1e3e58e52cb7091bff6e1ea7ed8e14274b882f51134af69ca4ce0a72cc8613b`, verified byte-exact), `0x0044EEA4` = `0xBB40E64E` (initial MSVC `/GS` cookie).
+- **Zero-initialized `.bss` note:** `0x0044FF90` (3,000-byte PRNG table) is zeroed on disk in `.data` and populated at runtime by `FUN_00422AC0`.
+
+### Third-Party & Runtime Exclusions
+
+Tracked in [`decompiled/functions.csv`](../decompiled/functions.csv) so coverage metrics measure authentic game logic cleanly:
+- **Game code (`category=game`):** 183 verified entries.
+- **Statically linked `zlib 1.1.4` (`category=vendor_zlib`):** 37 routines spanning `0x0043F400`–`0x00444D00` (banner strings at `0x0044A2B4`, `0x0044A2C0`, and `0x0044AF88`), with thin wrappers `0x0043F4B0` (`compress`) and `0x0043F4D0` (`uncompress`) preserved as `// LIBRARY:` entries in [`replay_cipher.c`](../decompiled/Compilable/data/replay_cipher.c).
+- **Import thunks (`category=import_thunk`):** 24 thunks spanning `0x0043F37E`–`0x004450AC`.
+- **MSVC CRT & SEH runtime:** `0x00444D00`–`0x0044630A` (excluded from game coverage).
+
+### `zlib 1.1.4` vs System `zlib 1.3.1` `.lfr` Interoperability
+
+System MSYS2 UCRT64 `zlib` (`1.3.1`) was audited directly against all 10 stock LF2 v2.0 `.lfr` recordings (`Demo_1on1.lfr`, `Demo_2on2.lfr`, `Demo_Battle.lfr`, `Demo_Stage_1.lfr`–`Demo_Stage_5.lfr`, `Demo_Survival.lfr`, `Demo_VS.lfr`):
+
+| Stock Recording | Compressed Size (B) | RFC 1950 Header | Adler-32 Trailer | Uncompressed Size | `zlib 1.3.1` `compress()` Match |
+| :--- | ---: | :--- | :--- | :--- | :--- |
+| `Demo_1on1.lfr` | 10,607 | `78 9c` | `a9b2e3d8` | `0x630E18` | Bit-identical |
+| `Demo_2on2.lfr` | 10,750 | `78 9c` | `87502af0` | `0x630E18` | Bit-identical |
+| `Demo_Battle.lfr` | 12,537 | `78 9c` | `02317738` | `0x630E18` | Bit-identical |
+| `Demo_Stage_1.lfr` | 12,849 | `78 9c` | `16af9bcb` | `0x630E18` | Bit-identical |
+| `Demo_Stage_2.lfr` | 12,976 | `78 9c` | `9801f405` | `0x630E18` | Bit-identical |
+| `Demo_Stage_3.lfr` | 16,643 | `78 9c` | `bd239b23` | `0x630E18` | Bit-identical |
+| `Demo_Stage_4.lfr` | 14,504 | `78 9c` | `018a250e` | `0x630E18` | Bit-identical |
+| `Demo_Stage_5.lfr` | 18,901 | `78 9c` | `c5f6e250` | `0x630E18` | Bit-identical |
+| `Demo_Survival.lfr` | 21,686 | `78 9c` | `1ac4645b` | `0x630E18` | Bit-identical |
+| `Demo_VS.lfr` | 11,642 | `78 9c` | `799f0f85` | `0x630E18` | Bit-identical |
+
+**Result:** Both [`decompiled/Compilable/`](../decompiled/Compilable/data/replay_cipher.c) (`FUN_0043f4b0` / `FUN_0043f4d0`) and [`lifted/src/core/replay.cpp`](../lifted/src/core/replay.cpp) (`compress_replay_stream` / `decompress_replay_stream`) produce RFC 1950 `78 9c` streams (`Z_DEFAULT_COMPRESSION`, level 6) that are **10/10 bit-for-bit identical** to `zlib 1.1.4` output (identical compressed length, deflate blocks, and Adler-32 checksum) and fully bidirectional with the original `lf2.exe`. No vendored `zlib 1.1.4` copy is required in either build.

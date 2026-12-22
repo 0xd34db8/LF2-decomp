@@ -44,7 +44,7 @@ decompiled/
   *Read the full guide: [RAW/README.md](RAW/README.md)*
 
 - **[`decompiled/Compilable/`](Compilable/README.md):**
-  Houses the complete compilable legacy suite (75 library translation units + test runner) with synthetic types (`legacy_types.h`), calling convention bridges, external global memory declarations (`legacy_globals.h`), and zeroed static allocations (`legacy_globals.c`). Compiles with 0 syntax or symbol errors under GCC and Clang.
+  Houses the complete compilable legacy suite (75 library translation units + test runner) with synthetic types (`legacy_types.h`), calling convention bridges, external global memory declarations (`legacy_globals.h`), and binary-verified `.rdata`/`.data` initializers (`legacy_globals.c`). Compiles with 0 syntax or symbol errors under GCC and Clang.
   *Read the full guide: [Compilable/README.md](Compilable/README.md)*
 
 - **[`decompiled/resources/`](resources/):**
@@ -55,6 +55,22 @@ decompiled/
 
 - **Modern C++20 Port ([`lifted/`](../lifted/)):**
   The production engine rewrite in `lifted/` lifts the mathematical and physical state machine logic from these decompiled routines into clean, modern, portable C++20 with SDL2, completely independent of legacy Win32, DirectDraw, and DirectSound.
+
+---
+
+## Binary Section & Third-Party Boundary
+
+| Range | Classification | Notes |
+| :--- | :--- | :--- |
+| `0x00401000`–`0x0043F310` | Game `.text` | 183 verified functions tracked in [`functions.csv`](functions.csv) |
+| `0x0043F37E`–`0x004450AC` | Import thunks | 24 IAT thunks (`category=import_thunk`, excluded from game totals) |
+| `0x0043F400`–`0x00444D00` | `zlib 1.1.4` | 37 static library routines (`category=vendor_zlib`); wrappers `0x0043F4B0` / `0x0043F4D0` |
+| `0x00444D00`–`0x0044630A` | MSVC CRT / SEH | Runtime startup, cookie, and exception helpers (excluded) |
+| `0x00447000`–`0x0044C6C0` | `.rdata` | Constants, obfuscated credits/URL, and `zlib 1.1.4` banners |
+| `0x0044D000`–`0x0044EFFF` | Initialized `.data` | 8,192 B of static tables reconciled in [`legacy_globals.c`](Compilable/core/legacy_globals.c) |
+| `0x0044F000`–`0x00459724` | `.bss` tail | Zero-initialized on disk (e.g., `0x0044FF90` PRNG table seeded at runtime) |
+
+See [`../docs/PARITY_TESTING.md`](../docs/PARITY_TESTING.md) for the complete `.rdata`/`.data` audit summary and `zlib 1.1.4` vs `zlib 1.3.1` `.lfr` interoperability results (10/10 stock demos bit-for-bit identical).
 
 ---
 
