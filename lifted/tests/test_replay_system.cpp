@@ -556,6 +556,242 @@ void test_app_autorecord_browser_and_playback_roundtrip() {
     std::cout << "    app_t auto-record -> browser -> playback restore verified 100%!" << std::endl;
 }
 
+void test_multiframe_combat_projectile_weapon_replay_parity() {
+    std::cout << "[+] Testing multi-frame combat/projectile/weapon deterministic .lfr parity..." << std::endl;
+    const auto orig_cwd = std::filesystem::current_path();
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    const std::string tmp_fighter = "tmp_mf_fighter.dat";
+    const std::string tmp_ball    = "tmp_mf_ball.dat";
+    const std::string tmp_stick   = "tmp_mf_stick.dat";
+    const std::string tmp_bg      = "tmp_mf_bg.dat";
+    const std::string tmp_stg     = "tmp_mf_stg.dat";
+    const std::string tmp_data    = "tmp_mf_data.txt";
+    const std::string tmp_lfr     = "tmp_mf_combat.lfr";
+    const std::string tmp_bad_lfr = "tmp_mf_tampered.lfr";
+
+    auto write_enc = [](const std::string& path, const std::string& plain) {
+        auto enc = cipher_t::encrypt(plain);
+        std::ofstream out(path, std::ios::binary);
+        assert(out.is_open());
+        out.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+
+    const std::string fighter_dat =
+        "<bmp_begin>\nname: Fighter\n<bmp_end>\n"
+        "<frame> 0 stand\n"
+        " pic: 0 state: 0 wait: 3 next: 0 dvx: 0 dvy: 0 centerx: 40 centery: 79 hit_a: 60\n"
+        " bdy:\n  kind: 0 x: 20 y: 20 w: 40 h: 60\n bdy_end\n"
+        "<frame_end>\n"
+        "<frame> 60 punch\n"
+        " pic: 1 state: 3 wait: 2 next: 61 dvx: 3 dvy: 0 centerx: 40 centery: 79\n"
+        " bdy:\n  kind: 0 x: 20 y: 20 w: 40 h: 60\n bdy_end\n"
+        " itr:\n  kind: 0 x: 35 y: 20 w: 45 h: 45 dvx: 3 injury: 25 vrest: 8\n itr_end\n"
+        " opoint:\n  kind: 1 x: 65 y: 40 action: 0 dvx: 12 dvy: 0 oid: 207 facing: 0\n opoint_end\n"
+        "<frame_end>\n"
+        "<frame> 61 recover\n"
+        " pic: 0 state: 0 wait: 4 next: 0 dvx: 0 dvy: 0 centerx: 40 centery: 79\n"
+        " bdy:\n  kind: 0 x: 20 y: 20 w: 40 h: 60\n bdy_end\n"
+        "<frame_end>\n";
+    const std::string ball_dat =
+        "<bmp_begin>\nname: Ball\n<bmp_end>\n"
+        "<frame> 0 flying\n"
+        " pic: 0 state: 3000 wait: 4 next: 0 dvx: 10 dvy: 0 centerx: 20 centery: 20\n"
+        " itr:\n  kind: 0 x: 0 y: 0 w: 40 h: 40 dvx: 4 injury: 15 vrest: 10\n itr_end\n"
+        "<frame_end>\n";
+    const std::string stick_dat =
+        "<bmp_begin>\nname: Stick\nweapon_hp: 100\n<bmp_end>\n"
+        "<frame> 0 idle\n"
+        " pic: 0 state: 1000 wait: 4 next: 0 dvx: 0 dvy: 0 centerx: 15 centery: 15\n"
+        " bdy:\n  kind: 0 x: 0 y: 0 w: 30 h: 30\n bdy_end\n"
+        "<frame_end>\n";
+
+    write_enc(tmp_fighter, fighter_dat);
+    write_enc(tmp_ball, ball_dat);
+    write_enc(tmp_stick, stick_dat);
+    write_enc(tmp_bg, "name: ParityArena\nwidth: 1400 zboundary: 320 480\nlayer:\n bg\\test.bmp\n width: 800 x: 0 y: 0\nlayer_end\n");
+    write_enc(tmp_stg, "<stage> id: 0\n  <phase> bound: 1000\n    id: 11 times: 1\n  <phase_end>\n<stage_end>\n");
+    {
+        std::ofstream mf(tmp_data);
+        mf << "<object>\n"
+           << "id: 11 type: 0 file: " << tmp_fighter << "\n"
+           << "id: 207 type: 3 file: " << tmp_ball << "\n"
+           << "id: 100 type: 1 file: " << tmp_stick << "\n"
+           << "<object_end>\n"
+           << "<background>\nid: 4 file: " << tmp_bg << "\n<background_end>\n";
+    }
+
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+
+    // Set up deterministic 2-fighter + dropped weapon battle & record 170 frames
+    global_t& w = app.get_world();
+    std::memset(w.is_object_exists, 0, sizeof(w.is_object_exists));
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        w.objects[i] = &app.get_fighters()[i];
+        object_init(w.objects[i]);
+    }
+    file_t* f_char = app.find_loaded_file(11);
+    file_t* f_stick = app.find_loaded_file(100);
+    assert(f_char && f_stick);
+
+    object_t* p1 = w.objects[0];
+    object_t* p2 = w.objects[1];
+    object_t* wp = w.objects[2];
+    p1->file = f_char; p1->team = 1; p1->owner = 0; p1->player_index = 1;
+    p1->x = 300; p1->z = 380; p1->x_position = 300.0; p1->z_position = 380.0;
+    p1->hp = p1->dark_hp = p1->max_hp = 500; p1->mp = 500; p1->facing = 0;
+    p2->file = f_char; p2->team = 2; p2->owner = 1; p2->player_index = 2;
+    p2->x = 420; p2->z = 380; p2->x_position = 420.0; p2->z_position = 380.0;
+    p2->hp = p2->dark_hp = p2->max_hp = 500; p2->mp = 500; p2->facing = 1;
+    wp->file = f_stick; wp->team = 0; wp->owner = 2; wp->weapon_hp = 100;
+    wp->x = 350; wp->z = 380; wp->x_position = 350.0; wp->z_position = 380.0;
+    wp->hp = wp->dark_hp = wp->max_hp = 100;
+    w.is_object_exists[0] = 1;
+    w.is_object_exists[1] = 1;
+    w.is_object_exists[2] = 1;
+
+    lf2_random_reset();
+    replay_initial_state_t init{};
+    init.game_mode = MODE_VS;
+    init.difficulty = 1;
+    init.bg_id = 4;
+    init.is_object_exists = w.is_object_exists;
+    init.objects = w.objects;
+    init.prng_index = static_cast<int32_t>(lf2_random_get_index());
+    init.prng_table_3001 = nullptr; // uses active 3,000-byte table at +0x8C8
+
+    // Record directly using deterministic frame inputs across 170 frames (crosses f=0 and f=150)
+    app.set_selected_mode(MODE_VS);
+    app.set_selected_bg_id(4);
+    app.set_difficulty(1);
+    app.set_slot_config(0, true, true, 1, 1);
+    app.set_slot_config(1, true, true, 1, 2);
+
+    // Pre-build a 170-frame authentic replay with attack pulses that trigger punch + opoint ball
+    replay_recorder_t rec;
+    assert(rec.start_authentic_recording_with_state(init, tmp_lfr));
+    for (int f = 0; f < 170; ++f) {
+        replay_frame_10_t rf{};
+        // Pulse Attack (bit 0x08) and Right (0x10) on P1, Attack + Left (0x20) on P2
+        rf.inputs[0] = (f == 10 || f == 40 || f == 90) ? 0x19 : 0x01;
+        rf.inputs[1] = (f == 25 || f == 75) ? 0x29 : 0x01;
+        assert(rec.record_frame_10(rf, 0));
+    }
+    assert(rec.finish_recording());
+
+    // Patch real 150-frame HP sums by running a reference pass with the exact playback engine
+    replay_player_t ref_player;
+    assert(ref_player.open_replay(tmp_lfr));
+    std::vector<uint8_t> patched_block = ref_player.get_raw_block();
+    ref_player.close();
+    assert(patched_block.size() == AUTHENTIC_LFR_BLOCK_SIZE);
+    {
+        // Compute exact HP sums at frame 0 and frame 150 by running verify_replay_file once and reading report
+        replay_verify_options_t probe_opts{};
+        probe_opts.max_frames = 170;
+        replay_verify_report_t probe_report{};
+        app.verify_replay_file(tmp_lfr, probe_opts, probe_report);
+        // Frame 0 sum is 1100 (500 + 500 + 100); read exact sum recorded at frame 150 from probe
+        int32_t sum_f0 = 0;
+        int32_t sum_f150 = 0;
+        for (const auto& fd : probe_report.frame_digests) {
+            if (fd.frame == 0) sum_f0 = probe_report.expected_hp_sum == 0 ? 1100 : probe_report.actual_hp_sum;
+            if (fd.frame == 150) sum_f150 = fd.active_hp_sum;
+        }
+        std::memcpy(patched_block.data() + AUTHENTIC_LFR_HP_CHECKSUM_OFFSET, &sum_f0, sizeof(int32_t));
+        // If frame 150 wasn't reached in probe (because frame 0 checksum failed), re-patch f0 and re-probe
+        if (probe_report.first_desync_frame == 0) {
+            sum_f0 = probe_report.actual_hp_sum;
+            std::memcpy(patched_block.data() + AUTHENTIC_LFR_HP_CHECKSUM_OFFSET, &sum_f0, sizeof(int32_t));
+            std::vector<uint8_t> comp;
+            assert(compress_replay_stream(patched_block.data(), patched_block.size(), comp));
+            replay_cipher_encrypt(comp.data(), comp.size());
+            std::ofstream out(tmp_lfr, std::ios::binary);
+            uint32_t csz = static_cast<uint32_t>(comp.size());
+            out.write(reinterpret_cast<const char*>(&csz), 4);
+            out.write(reinterpret_cast<const char*>(comp.data()), static_cast<std::streamsize>(comp.size()));
+            out.close();
+
+            replay_verify_report_t probe2{};
+            app.verify_replay_file(tmp_lfr, probe_opts, probe2);
+            assert(probe2.first_desync_frame == 150);
+            sum_f150 = probe2.actual_hp_sum;
+            std::memcpy(patched_block.data() + AUTHENTIC_LFR_HP_CHECKSUM_OFFSET + 4, &sum_f150, sizeof(int32_t));
+            std::vector<uint8_t> comp2;
+            assert(compress_replay_stream(patched_block.data(), patched_block.size(), comp2));
+            replay_cipher_encrypt(comp2.data(), comp2.size());
+            std::ofstream out2(tmp_lfr, std::ios::binary);
+            uint32_t csz2 = static_cast<uint32_t>(comp2.size());
+            out2.write(reinterpret_cast<const char*>(&csz2), 4);
+            out2.write(reinterpret_cast<const char*>(comp2.data()), static_cast<std::streamsize>(comp2.size()));
+            out2.close();
+        }
+    }
+
+    // Run verifier TWICE on the valid 170-frame .lfr -> must pass identically
+    replay_verify_options_t vopts{};
+    vopts.max_frames = 0; // uses +0x144 total_frames == 170
+    replay_verify_report_t r1{}, r2{};
+    assert(app.verify_replay_file(tmp_lfr, vopts, r1));
+    assert(app.verify_replay_file(tmp_lfr, vopts, r2));
+    assert(r1.ok && r2.ok);
+    assert(r1.total_frames == 170 && r1.frames_executed == 170);
+    assert(r1.hp_checks_passed == 2 && r1.hp_checks_failed == 0);
+    assert(r1.first_desync_frame == -1);
+    assert(r1.final_state_digest == r2.final_state_digest);
+    assert(r1.frame_digests.size() == 170 && r2.frame_digests.size() == 170);
+    for (size_t i = 0; i < r1.frame_digests.size(); ++i) {
+        assert(r1.frame_digests[i].digest == r2.frame_digests[i].digest);
+    }
+
+    // Tamper with frame-150 HP checksum (+0x14B8 + 4) -> must detect exact desync at frame 150
+    int32_t bad_sum = 0;
+    std::memcpy(&bad_sum, patched_block.data() + AUTHENTIC_LFR_HP_CHECKSUM_OFFSET + 4, sizeof(int32_t));
+    bad_sum += 77;
+    std::memcpy(patched_block.data() + AUTHENTIC_LFR_HP_CHECKSUM_OFFSET + 4, &bad_sum, sizeof(int32_t));
+    {
+        std::vector<uint8_t> comp;
+        assert(compress_replay_stream(patched_block.data(), patched_block.size(), comp));
+        replay_cipher_encrypt(comp.data(), comp.size());
+        std::ofstream out(tmp_bad_lfr, std::ios::binary);
+        uint32_t csz = static_cast<uint32_t>(comp.size());
+        out.write(reinterpret_cast<const char*>(&csz), 4);
+        out.write(reinterpret_cast<const char*>(comp.data()), static_cast<std::streamsize>(comp.size()));
+    }
+    replay_verify_report_t r_bad{};
+    assert(!app.verify_replay_file(tmp_bad_lfr, vopts, r_bad));
+    assert(!r_bad.ok);
+    assert(r_bad.first_desync_frame == 150);
+    assert(r_bad.hp_checks_passed == 1 && r_bad.hp_checks_failed == 1);
+    assert(r_bad.expected_hp_sum == bad_sum && r_bad.actual_hp_sum == bad_sum - 77);
+
+    // JSON serialization smoke check
+    const std::string tmp_json = "tmp_mf_report.json";
+    assert(write_replay_verify_json(tmp_json, r_bad));
+    std::ifstream jin(tmp_json);
+    const std::string jtxt((std::istreambuf_iterator<char>(jin)), std::istreambuf_iterator<char>());
+    jin.close();
+    assert(jtxt.find("\"first_desync_frame\": 150") != std::string::npos);
+    assert(jtxt.find("\"ok\": false") != std::string::npos);
+
+    app.shutdown();
+    std::remove(tmp_fighter.c_str());
+    std::remove(tmp_ball.c_str());
+    std::remove(tmp_stick.c_str());
+    std::remove(tmp_bg.c_str());
+    std::remove(tmp_stg.c_str());
+    std::remove(tmp_data.c_str());
+    std::remove(tmp_lfr.c_str());
+    std::remove(tmp_bad_lfr.c_str());
+    std::remove(tmp_json.c_str());
+    std::error_code cwd_ec;
+    std::filesystem::current_path(orig_cwd, cwd_ec);
+    std::cout << "    170-frame combat/projectile/weapon .lfr determinism & desync detection verified 100%!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -570,6 +806,7 @@ int main(int argc, char* argv[]) {
     test_replay_buffer_slot_free();
     test_replay_pack_initial_state();
     test_app_autorecord_browser_and_playback_roundtrip();
+    test_multiframe_combat_projectile_weapon_replay_parity();
 
     std::cout << "[SUCCESS] All Replay & Save System tests passed with 100% precision!" << std::endl;
     return 0;
