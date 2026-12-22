@@ -65,7 +65,10 @@ Forensic decompilation and modern C++20 / SDL2 source lift of the original *Litt
 ├── tools/
 │   ├── progress.py             # Progress engine, annotation linter, SVG generator, and --next finder
 │   ├── progress_history.py     # Daily first-parent Git history chart and HTML report generator
-│   └── tests/test_progress.py  # Zero-dependency unit tests for progress tooling
+│   ├── verify_lfr_parity.py    # Zero-dependency batch headless .lfr differential replay verifier
+│   └── tests/
+│       ├── test_progress.py            # Unit tests for progress tooling
+│       └── test_verify_lfr_parity.py   # Unit tests for batch .lfr verifier CLI
 ├── AGENTS.md                   # Coding agent directives and verification contract
 └── README.md                   # Repository overview (this file)
 ```
@@ -93,7 +96,10 @@ mingw32-make -C decompiled/Compilable test
 # 3. Build and run all 16 lifted unit suites + 30-frame headless SDL2 smoke test (17 checks)
 $env:SDL_VIDEODRIVER="dummy"; $env:SDL_AUDIODRIVER="dummy"; mingw32-make -C lifted test
 
-# 4. Find the next highest-priority functions to decompile or lift
+# 4. Run headless differential .lfr replay verification against any recording(s)
+python tools/verify_lfr_parity.py path\to\recordings --data-dir path\to\lf2 --max-frames 300
+
+# 5. Find the next highest-priority functions to decompile or lift
 python tools/progress.py --next 15
 ```
 

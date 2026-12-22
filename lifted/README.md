@@ -38,10 +38,11 @@ mingw32-make -C lifted
 # Run all 16 unit test suites and the 30-frame verification test (17 tests total)
 mingw32-make -C lifted test
 
-# Launch windowed, fullscreen, or run automated 30-frame verification
+# Launch windowed, fullscreen, automated 30-frame verification, or headless .lfr replay verification
 cd lifted && ./build/lf2.exe
 cd lifted && ./build/lf2.exe --fullscreen
 cd lifted && ./build/lf2.exe --test --frames 30
+cd lifted && ./build/lf2.exe --verify-replay match.lfr --max-frames 300 --json-out report.json [--data-dir path/to/lf2]
 
 # Clean all build artifacts
 mingw32-make -C lifted clean
