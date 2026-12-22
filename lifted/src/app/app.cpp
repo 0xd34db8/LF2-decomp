@@ -8,6 +8,8 @@
 #include "core/joystick.h"
 #include "audio/bgm.h"
 #include <iostream>
+#include <fstream>
+#include <cstdio>
 #include <cstring>
 #include <algorithm>
 #include <filesystem>
@@ -2235,8 +2237,22 @@ void app_t::step_battle_frame() {
     replay_frame_10_t local_rec{};
     replay_frame_10_t playback_rec{};
     bool checksum_ok = true;
-    if (m_has_playback_replay && m_replay_player.is_open() && !paused && m_input_phase == 0) {
-        if (m_replay_player.read_frame_10(playback_rec, compute_active_hp_sum(m_world), checksum_ok)) {
+    if (m_has_playback_replay && m_replay_player.is_open() && !paused) {
+        const size_t check_frame = m_replay_player.get_current_frame();
+        const int32_t actual_hp = compute_active_hp_sum(m_world);
+        if (m_replay_player.read_frame_10(playback_rec, actual_hp, checksum_ok)) {
+            if (m_replay_player.get_format() == replay_format_t::AUTHENTIC_V2_RAW &&
+                (check_frame % AUTHENTIC_LFR_HP_INTERVAL) == 0) {
+                if (checksum_ok) {
+                    m_replay_hp_checks_passed++;
+                } else {
+                    m_replay_hp_checks_failed++;
+                    m_replay_checksum_failed = true;
+                    m_replay_desync_frame = static_cast<int32_t>(check_frame);
+                    m_replay_expected_hp = m_replay_player.get_expected_hp_sum(check_frame);
+                    m_replay_actual_hp = actual_hp;
+                }
+            }
             if (!checksum_ok) {
                 m_replay_player.close();
                 m_has_playback_replay = false;
@@ -4872,8 +4888,8 @@ bool app_t::start_replay_playback(const std::string& filepath) {
         m_replay_info = st.info_text;
         m_battle_hud_ctx.reserve_counts = st.troop_reserve;
         m_battle_hud_ctx.active_caps = st.troop_cap;
-        lf2_random_load_table(st.prng_table_3001 + 1,
-                              static_cast<uint32_t>(std::max(0, st.prng_index)),
+        lf2_random_load_table(st.prng_table_3001,
+                              0,
                               static_cast<uint32_t>(std::max(0, st.prng_index)));
 
         for (int slot = 0; slot < 18; ++slot) {
@@ -4902,6 +4918,12 @@ bool app_t::start_replay_playback(const std::string& filepath) {
     }
 
     m_has_playback_replay = true;
+    m_replay_checksum_failed = false;
+    m_replay_desync_frame = -1;
+    m_replay_expected_hp = 0;
+    m_replay_actual_hp = 0;
+    m_replay_hp_checks_passed = 0;
+    m_replay_hp_checks_failed = 0;
     m_battle_elapsed = 0;
     m_round_counter = 0;
     m_input_phase = 0;
@@ -4969,6 +4991,190 @@ void app_t::render_replay_browser() {
         }
     }
     m_graphics.draw_text("Enter / Click to play   ESC to go back", 230, 452, 180, 210, 240, 1);
+}
+
+// -----------------------------------------------------------------------------
+// Headless Differential .lfr Replay Verifier (--verify-replay)
+// -----------------------------------------------------------------------------
+static void fnv1a_mix_bytes(uint64_t& h, const void* data, size_t n) {
+    const auto* bytes = static_cast<const uint8_t*>(data);
+    for (size_t i = 0; i < n; ++i) {
+        h ^= static_cast<uint64_t>(bytes[i]);
+        h *= 1099511628211ULL;
+    }
+}
+
+static std::string json_escape_string(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (char c : s) {
+        switch (c) {
+        case '\\': out += "\\\\"; break;
+        case '"':  out += "\\\""; break;
+        case '\n': out += "\\n";  break;
+        case '\r': out += "\\r";  break;
+        case '\t': out += "\\t";  break;
+        default:   out.push_back(c); break;
+        }
+    }
+    return out;
+}
+
+uint64_t app_t::compute_world_state_digest() const {
+    uint64_t h = 14695981039346656037ULL;
+    const uint32_t prng_idx = lf2_random_get_index();
+    fnv1a_mix_bytes(h, &prng_idx, sizeof(prng_idx));
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        if (!m_world.is_object_exists[i] || !m_world.objects[i]) continue;
+        const object_t* o = m_world.objects[i];
+        fnv1a_mix_bytes(h, &i, sizeof(i));
+        fnv1a_mix_bytes(h, &o->x, sizeof(o->x));
+        fnv1a_mix_bytes(h, &o->y, sizeof(o->y));
+        fnv1a_mix_bytes(h, &o->z, sizeof(o->z));
+        fnv1a_mix_bytes(h, &o->x_velocity, sizeof(o->x_velocity));
+        fnv1a_mix_bytes(h, &o->y_velocity, sizeof(o->y_velocity));
+        fnv1a_mix_bytes(h, &o->z_velocity, sizeof(o->z_velocity));
+        fnv1a_mix_bytes(h, &o->hp, sizeof(o->hp));
+        fnv1a_mix_bytes(h, &o->dark_hp, sizeof(o->dark_hp));
+        fnv1a_mix_bytes(h, &o->mp, sizeof(o->mp));
+        fnv1a_mix_bytes(h, &o->frame_id1, sizeof(o->frame_id1));
+    }
+    return h;
+}
+
+bool app_t::verify_replay_file(const std::string& filepath,
+                               const replay_verify_options_t& opts,
+                               replay_verify_report_t& out_report) {
+    out_report = replay_verify_report_t{};
+    out_report.replay_path = filepath;
+
+    if (!start_replay_playback(filepath)) {
+        out_report.error_reason = "Failed to open or unpack replay file";
+        return false;
+    }
+
+    const uint32_t total_frames = static_cast<uint32_t>(m_replay_player.get_header().total_frames);
+    out_report.game_mode = static_cast<int32_t>(m_selected_mode);
+    out_report.difficulty = m_difficulty;
+    out_report.bg_id = m_selected_bg_id;
+    out_report.total_frames = total_frames;
+
+    uint32_t target_frames = 300;
+    if (opts.max_frames > 0) {
+        target_frames = (total_frames > 0) ? std::min(opts.max_frames, total_frames) : opts.max_frames;
+    } else if (total_frames > 0) {
+        target_frames = total_frames;
+    }
+
+    uint64_t rolling_digest = 14695981039346656037ULL;
+    for (uint32_t f = 0; f < target_frames; ++f) {
+        if (!m_has_playback_replay || !m_replay_player.is_open()) {
+            break;
+        }
+        step_battle_frame();
+
+        const uint64_t frame_digest = compute_world_state_digest();
+        uint32_t active_objs = 0;
+        for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+            if (m_world.is_object_exists[i] && m_world.objects[i]) {
+                active_objs++;
+            }
+        }
+        fnv1a_mix_bytes(rolling_digest, &frame_digest, sizeof(frame_digest));
+
+        if (opts.record_frame_digests) {
+            replay_frame_digest_t fd{};
+            fd.frame = f;
+            fd.prng_index = lf2_random_get_index();
+            fd.active_hp_sum = compute_active_hp_sum(m_world);
+            fd.active_objects = active_objs;
+            fd.digest = frame_digest;
+            out_report.frame_digests.push_back(fd);
+        }
+
+        out_report.frames_executed = f + 1;
+        out_report.hp_checks_passed = m_replay_hp_checks_passed;
+        out_report.hp_checks_failed = m_replay_hp_checks_failed;
+
+        if (m_replay_checksum_failed) {
+            out_report.ok = false;
+            out_report.first_desync_frame = m_replay_desync_frame;
+            out_report.expected_hp_sum = m_replay_expected_hp;
+            out_report.actual_hp_sum = m_replay_actual_hp;
+            out_report.error_reason = "HP checksum mismatch at 150-frame interval";
+            out_report.final_state_digest = rolling_digest;
+            return false;
+        }
+    }
+
+    out_report.final_state_digest = rolling_digest;
+    out_report.hp_checks_passed = m_replay_hp_checks_passed;
+    out_report.hp_checks_failed = m_replay_hp_checks_failed;
+
+    if (m_replay_player.is_open()) {
+        m_replay_player.close();
+    }
+    m_has_playback_replay = false;
+    m_in_battle = false;
+    out_report.ok = true;
+    return true;
+}
+
+bool write_replay_verify_json(const std::string& json_path, const replay_verify_report_t& report) {
+    std::filesystem::path jp(json_path);
+    if (jp.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(jp.parent_path(), ec);
+    }
+    std::ofstream out(json_path, std::ios::binary);
+    if (!out.is_open()) {
+        return false;
+    }
+
+    char digest_buf[32];
+    std::snprintf(digest_buf, sizeof(digest_buf), "0x%016llx",
+                  static_cast<unsigned long long>(report.final_state_digest));
+
+    out << "{\n"
+        << "  \"ok\": " << (report.ok ? "true" : "false") << ",\n"
+        << "  \"replay_path\": \"" << json_escape_string(report.replay_path) << "\",\n"
+        << "  \"error_reason\": \"" << json_escape_string(report.error_reason) << "\",\n"
+        << "  \"game_mode\": " << report.game_mode << ",\n"
+        << "  \"difficulty\": " << report.difficulty << ",\n"
+        << "  \"bg_id\": " << report.bg_id << ",\n"
+        << "  \"total_frames\": " << report.total_frames << ",\n"
+        << "  \"frames_executed\": " << report.frames_executed << ",\n"
+        << "  \"hp_checks_passed\": " << report.hp_checks_passed << ",\n"
+        << "  \"hp_checks_failed\": " << report.hp_checks_failed << ",\n"
+        << "  \"first_desync_frame\": " << report.first_desync_frame << ",\n"
+        << "  \"expected_hp_sum\": " << report.expected_hp_sum << ",\n"
+        << "  \"actual_hp_sum\": " << report.actual_hp_sum << ",\n"
+        << "  \"final_state_digest\": \"" << digest_buf << "\",\n"
+        << "  \"frame_digests_total\": " << report.frame_digests.size() << ",\n"
+        << "  \"frame_digests\": [\n";
+
+    const size_t n = report.frame_digests.size();
+    const bool sample = (n > 512);
+    bool first = true;
+    for (size_t i = 0; i < n; ++i) {
+        const auto& fd = report.frame_digests[i];
+        const bool keep = !sample || (i == 0) || (i + 1 == n) ||
+                          ((fd.frame % AUTHENTIC_LFR_HP_INTERVAL) == 0) ||
+                          (static_cast<int32_t>(fd.frame) == report.first_desync_frame);
+        if (!keep) continue;
+        char fbuf[32];
+        std::snprintf(fbuf, sizeof(fbuf), "0x%016llx",
+                      static_cast<unsigned long long>(fd.digest));
+        if (!first) out << ",\n";
+        first = false;
+        out << "    {\"frame\": " << fd.frame
+            << ", \"prng_index\": " << fd.prng_index
+            << ", \"active_hp_sum\": " << fd.active_hp_sum
+            << ", \"active_objects\": " << fd.active_objects
+            << ", \"digest\": \"" << fbuf << "\"}";
+    }
+    out << "\n  ]\n}\n";
+    return out.good();
 }
 
 } // namespace lf2

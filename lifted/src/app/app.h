@@ -186,6 +186,40 @@ enum class char_select_phase_t : int32_t {
     MATCH_OPTIONS = 2
 };
 
+// Headless differential replay verification report types (--verify-replay)
+struct replay_frame_digest_t {
+    uint32_t frame{0};
+    uint32_t prng_index{0};
+    int32_t  active_hp_sum{0};
+    uint32_t active_objects{0};
+    uint64_t digest{0};
+};
+
+struct replay_verify_options_t {
+    uint32_t max_frames{0};            // 0 = use replay total_frames (or 300 fallback)
+    bool     record_frame_digests{true};
+};
+
+struct replay_verify_report_t {
+    bool        ok{false};
+    std::string error_reason;
+    std::string replay_path;
+    int32_t     game_mode{0};
+    int32_t     difficulty{0};
+    int32_t     bg_id{0};
+    uint32_t    total_frames{0};
+    uint32_t    frames_executed{0};
+    uint32_t    hp_checks_passed{0};
+    uint32_t    hp_checks_failed{0};
+    int32_t     first_desync_frame{-1};
+    int32_t     expected_hp_sum{0};
+    int32_t     actual_hp_sum{0};
+    uint64_t    final_state_digest{0};
+    std::vector<replay_frame_digest_t> frame_digests;
+};
+
+bool write_replay_verify_json(const std::string& json_path, const replay_verify_report_t& report);
+
 // Application lifecycle and window/platform wrapper
 class app_t {
 public:
@@ -274,6 +308,10 @@ public:
     void set_network_manager(network_manager_t* mgr) { m_net_mgr = mgr; }
     replay_recorder_t& get_replay_recorder() { return m_replay_recorder; }
     replay_player_t& get_replay_player() { return m_replay_player; }
+    uint64_t compute_world_state_digest() const;
+    bool verify_replay_file(const std::string& filepath,
+                            const replay_verify_options_t& opts,
+                            replay_verify_report_t& out_report);
 
     bool is_battle_paused() const { return m_battle_paused; }
     bool is_fast_forward() const { return m_fast_forward; }
@@ -629,6 +667,12 @@ private:
     replay_backup_state_t       m_replay_backup{};
     std::string                 m_replay_author;
     std::string                 m_replay_info;
+    bool                        m_replay_checksum_failed{false};
+    int32_t                     m_replay_desync_frame{-1};
+    int32_t                     m_replay_expected_hp{0};
+    int32_t                     m_replay_actual_hp{0};
+    uint32_t                    m_replay_hp_checks_passed{0};
+    uint32_t                    m_replay_hp_checks_failed{0};
 };
 
 } // namespace lf2

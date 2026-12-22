@@ -1,18 +1,19 @@
 #include "app.h"
+#include <cstdio>
+#include <filesystem>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
-#include <memory>
 
 int main(int argc, char* argv[]) {
-    std::cout << "==================================================" << std::endl;
-    std::cout << " Little Fighter 2 - Modern C++ Source Lift" << std::endl;
-    std::cout << " Authentic 1:1 Logic & SDL2 Modern Execution Core" << std::endl;
-    std::cout << "==================================================" << std::endl;
-
     bool fullscreen = false;
     bool test_mode = false;
     int test_frames = 120; // 4 seconds at 30 FPS
+    std::string verify_replay_path;
+    std::string json_out_path;
+    std::string data_dir_path;
+    uint32_t max_frames = 0;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -23,8 +24,95 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--frames" && i + 1 < argc) {
             test_frames = std::stoi(argv[++i]);
             test_mode = true;
+        } else if (arg == "--verify-replay" && i + 1 < argc) {
+            verify_replay_path = argv[++i];
+        } else if (arg == "--max-frames" && i + 1 < argc) {
+            max_frames = static_cast<uint32_t>(std::stoul(argv[++i]));
+        } else if (arg == "--json-out" && i + 1 < argc) {
+            json_out_path = argv[++i];
+        } else if (arg == "--data-dir" && i + 1 < argc) {
+            data_dir_path = argv[++i];
         }
     }
+
+    if (!verify_replay_path.empty()) {
+        // Resolve paths BEFORE app->init(), which may switch CWD to exe_dir
+        std::error_code ec;
+        const std::filesystem::path abs_replay = std::filesystem::absolute(verify_replay_path, ec);
+        const std::string resolved_replay = ec ? verify_replay_path : abs_replay.string();
+        std::string resolved_json = json_out_path;
+        if (!json_out_path.empty()) {
+            const std::filesystem::path abs_json = std::filesystem::absolute(json_out_path, ec);
+            if (!ec) resolved_json = abs_json.string();
+        }
+        std::filesystem::path resolved_data_dir;
+        if (!data_dir_path.empty()) {
+            const std::filesystem::path abs_data = std::filesystem::absolute(data_dir_path, ec);
+            resolved_data_dir = ec ? std::filesystem::path(data_dir_path) : abs_data;
+        }
+
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+        SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
+
+        auto app = std::make_unique<lf2::app_t>();
+        if (!app->init(lf2::WINDOW_WIDTH, lf2::WINDOW_HEIGHT, false, true)) {
+            std::cerr << "[LF2 VERIFY ERROR] Failed to initialize headless app core!" << std::endl;
+            return 1;
+        }
+
+        if (!resolved_data_dir.empty()) {
+            const auto orig_cwd = std::filesystem::current_path(ec);
+            std::filesystem::current_path(resolved_data_dir, ec);
+            if (std::filesystem::exists("data/data.txt")) {
+                app->load_game_manifest("data/data.txt", "data/stage.dat", false);
+            } else if (std::filesystem::exists("data.txt")) {
+                app->load_game_manifest("data.txt", "stage.dat", false);
+            }
+            if (!orig_cwd.empty()) {
+                std::filesystem::current_path(orig_cwd, ec);
+            }
+        } else if (std::filesystem::exists("data/data.txt")) {
+            app->load_game_manifest("data/data.txt", "data/stage.dat", false);
+        }
+
+        lf2::replay_verify_options_t opts{};
+        opts.max_frames = max_frames;
+        opts.record_frame_digests = true;
+        lf2::replay_verify_report_t report{};
+        const bool ok = app->verify_replay_file(resolved_replay, opts, report);
+
+        if (!resolved_json.empty()) {
+            if (!lf2::write_replay_verify_json(resolved_json, report)) {
+                std::cerr << "[LF2 VERIFY ERROR] Failed to write JSON report: " << resolved_json << std::endl;
+                app->shutdown();
+                return 1;
+            }
+        }
+
+        char digest_hex[32];
+        std::snprintf(digest_hex, sizeof(digest_hex), "0x%016llx",
+                      static_cast<unsigned long long>(report.final_state_digest));
+        std::cout << "[LF2 VERIFY " << (ok ? "PASS" : "FAIL") << "] "
+                  << resolved_replay
+                  << " | frames=" << report.frames_executed << "/" << report.total_frames
+                  << " | hp_checks=" << report.hp_checks_passed << " ok, " << report.hp_checks_failed << " fail"
+                  << " | desync=" << report.first_desync_frame
+                  << " | digest=" << digest_hex;
+        if (!ok && !report.error_reason.empty()) {
+            std::cout << " | reason=" << report.error_reason
+                      << " (expected=" << report.expected_hp_sum
+                      << ", actual=" << report.actual_hp_sum << ")";
+        }
+        std::cout << std::endl;
+
+        app->shutdown();
+        return ok ? 0 : 2;
+    }
+
+    std::cout << "==================================================" << std::endl;
+    std::cout << " Little Fighter 2 - Modern C++ Source Lift" << std::endl;
+    std::cout << " Authentic 1:1 Logic & SDL2 Modern Execution Core" << std::endl;
+    std::cout << "==================================================" << std::endl;
 
     auto app = std::make_unique<lf2::app_t>();
 
