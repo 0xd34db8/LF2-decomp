@@ -74,3 +74,29 @@ System MSYS2 UCRT64 `zlib` (`1.3.1`) was audited directly against all 10 stock L
 | `Demo_VS.lfr` | 11,642 | `78 9c` | `799f0f85` | `0x630E18` | Bit-identical |
 
 **Result:** Both [`decompiled/Compilable/`](../decompiled/Compilable/data/replay_cipher.c) (`FUN_0043f4b0` / `FUN_0043f4d0`) and [`lifted/src/core/replay.cpp`](../lifted/src/core/replay.cpp) (`compress_replay_stream` / `decompress_replay_stream`) produce RFC 1950 `78 9c` streams (`Z_DEFAULT_COMPRESSION`, level 6) that are **10/10 bit-for-bit identical** to `zlib 1.1.4` output (identical compressed length, deflate blocks, and Adler-32 checksum) and fully bidirectional with the original `lf2.exe`. No vendored `zlib 1.1.4` copy is required in either build.
+
+---
+
+## 4. Headless Differential `.lfr` Verification Harness
+
+### Single-Replay Verifier (`--verify-replay`)
+[`lifted/src/app/main.cpp`](../lifted/src/app/main.cpp) exposes a headless verification mode using `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`:
+
+```powershell
+.\lifted\build\lf2.exe --verify-replay match.lfr --max-frames 300 --json-out report.json [--data-dir path\to\lf2]
+```
+
+What it verifies on every replay:
+1. Unpacks the authentic `0x630E18`-byte replay block (`+0x144` total frame count, `+0x8C4` PRNG cursor, `+0x8C8` 3,000-byte PRNG table, and 18 initial entity slots).
+2. Steps `step_battle_frame()` on every unpaused frame matching the `0x0041BC90` / `0x0043DC50` 1-record-per-frame playback cadence.
+3. Validates every 150-frame active-HP sum (`+0x14B8 + (frame / 150) * 4`) and halts immediately with exit code `2` on any mismatch (`first_desync_frame`, `expected_hp_sum`, `actual_hp_sum`).
+4. Computes an FNV-1a 64-bit per-frame state digest over `lf2_random_get_index()` and every active entity's `(x, y, z)`, velocities, `(hp, dark_hp, mp)`, and `frame_id1`, emitting a structured JSON report (all frames when `<= 512`, or initial/150-frame checkpoint/desync/final samples for longer replays).
+
+### Batch Runner (`tools/verify_lfr_parity.py`)
+[`tools/verify_lfr_parity.py`](../tools/verify_lfr_parity.py) is a zero-dependency Python CLI runner that discovers `.lfr` recordings across files or directories, invokes `lifted/build/lf2.exe --verify-replay` headlessly, prints a pass/fail table, and writes an optional aggregate JSON report:
+
+```powershell
+python tools/verify_lfr_parity.py path\to\recordings --data-dir path\to\lf2 --max-frames 300 --json-out summary.json
+```
+
+Covered by unit tests in [`tools/tests/test_verify_lfr_parity.py`](../tools/tests/test_verify_lfr_parity.py) and by the self-contained 170-frame combat/projectile/weapon deterministic regression test (`test_multiframe_combat_projectile_weapon_replay_parity`) in [`lifted/tests/test_replay_system.cpp`](../lifted/tests/test_replay_system.cpp), which asserts identical frame-by-frame digests across repeated runs and exact frame-150 desync detection on a tampered checksum.

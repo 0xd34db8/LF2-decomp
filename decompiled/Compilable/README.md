@@ -21,7 +21,7 @@ decompiled/Compilable/
 ├── app/                     # Window management, WinMain, WindowProc, game loop
 ├── audio/                   # DirectSound WAV loading, voice allocation, playback
 ├── core/
-│   ├── legacy_globals.c     # Static allocation & zero-initialization of all external DAT_ globals
+│   ├── legacy_globals.c     # Binary-verified .rdata/.data initializers & .bss allocations for DAT_ globals
 │   ├── abs.c
 │   ├── http_ad_thread.c     # WinINet HTTP client & background ad banner loader thread
 │   ├── joystick_init.c      # WinMM joystick discovery & calibration slot initialization
@@ -49,8 +49,8 @@ To enable standard C compilers (GCC, Clang, MSVC) to compile the raw assembly ps
    - Compatibility headers: `tagMSG`, `struct tm`, WinSock and Win32 multimedia types.
 
 2. **Global Symbol Allocation ([`legacy_globals.c`](core/legacy_globals.c)):**
-   - Allocates and zero-initializes all external `DAT_...` global memory locations (such as character table pointers, background scroll state, tick counters, and player slot arrays).
-   - Allocates the 3,000-byte circular PRNG table `DAT_0044ff90` and index state `DAT_004589c8`.
+   - Allocates all external `DAT_...` global memory locations using `.rdata` and `.data` initializers verified against `lf2.exe` (`// GLOBAL: LF2 0x004xxxxx`), including obfuscated credits/URL, audio/display defaults, tournament bracket tables, Battle Mode preset matrices, and the `0x0044D7A0` replay cipher key.
+   - Allocates zero-initialized `.bss` buffers such as the 3,000-byte circular PRNG table `DAT_0044ff90` (populated at runtime by `FUN_00422ac0`) and index state `DAT_004589c8`.
 
 3. **Compiler Diagnostics & Register Fixes:**
    - **`in_ECX` Pointer Initialization:** In MSVC `__thiscall` routines, `in_ECX` is the incoming `this` pointer. Initialized explicitly in member routines to silence modern compiler uninitialized-variable diagnostics while preserving 100% of member offset arithmetic.
