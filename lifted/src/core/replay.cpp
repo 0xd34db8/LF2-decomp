@@ -376,6 +376,10 @@ bool replay_recorder_t::finish_recording() {
     }
 
     if (m_authentic_v2) {
+        if (m_raw_block.size() >= AUTHENTIC_LFR_BLOCK_SIZE) {
+            const int32_t total_f = static_cast<int32_t>(m_authentic_frame_count);
+            std::memcpy(m_raw_block.data() + 0x144, &total_f, sizeof(total_f));
+        }
         std::vector<uint8_t> comp;
         if (!compress_replay_stream(m_raw_block.data(), m_raw_block.size(), comp)) {
             out.close();
@@ -542,6 +546,7 @@ bool replay_player_t::open_replay(const std::string& filepath) {
         m_header.difficulty = uncomp_data[0];
         m_header.game_mode = static_cast<uint8_t>(*reinterpret_cast<const uint32_t*>(uncomp_data.data() + 0x52 * 4));
         m_header.prng_seed = *reinterpret_cast<const uint32_t*>(uncomp_data.data() + 0x231 * 4);
+        m_header.total_frames = *reinterpret_cast<const uint32_t*>(uncomp_data.data() + 0x51 * 4);
         m_raw_block = std::move(uncomp_data);
         m_format = replay_format_t::AUTHENTIC_V2_RAW;
         m_loaded = true;
@@ -613,6 +618,19 @@ void replay_player_t::close() {
     m_frames.clear();
     replay_free_buffer_slot(m_raw_block);
     m_current_frame = 0;
+}
+
+int32_t replay_player_t::get_expected_hp_sum(size_t frame) const {
+    if (m_format != replay_format_t::AUTHENTIC_V2_RAW || m_raw_block.size() < AUTHENTIC_LFR_BLOCK_SIZE) {
+        return 0;
+    }
+    const size_t sum_off = AUTHENTIC_LFR_HP_CHECKSUM_OFFSET + (frame / AUTHENTIC_LFR_HP_INTERVAL) * 4;
+    if (sum_off + sizeof(int32_t) > m_raw_block.size()) {
+        return 0;
+    }
+    int32_t expected_sum = 0;
+    std::memcpy(&expected_sum, m_raw_block.data() + sum_off, sizeof(int32_t));
+    return expected_sum;
 }
 
 // VERIFIED: LF2 0x0043d2c0
@@ -700,8 +718,8 @@ bool replay_pack_initial_state(std::vector<uint8_t>& out_block, const replay_ini
     if (state.prng_table_3001 != nullptr) {
         std::memcpy(buf + 0x8c8, state.prng_table_3001, 3001);
     } else if (const uint8_t* tbl = lf2_random_active_table()) {
-        buf[0x8c8] = 0;
-        std::memcpy(buf + 0x8c9, tbl, 3000);
+        std::memcpy(buf + 0x8c8, tbl, 3000);
+        buf[0x8c8 + 3000] = 0;
     }
 
     // Stage random fighters (+0x1488..+0x14B4)

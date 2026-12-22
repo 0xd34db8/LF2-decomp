@@ -251,7 +251,13 @@ public:
     bool is_open() const { return m_loaded; }
     bool is_finished() const { return m_current_frame >= get_total_frames(); }
     size_t get_current_frame() const { return m_current_frame; }
-    size_t get_total_frames() const { return (m_format == replay_format_t::AUTHENTIC_V2_RAW) ? AUTHENTIC_LFR_MAX_FRAMES : m_frames.size(); }
+    size_t get_total_frames() const {
+        if (m_format == replay_format_t::AUTHENTIC_V2_RAW) {
+            return (m_header.total_frames > 0) ? static_cast<size_t>(m_header.total_frames) : AUTHENTIC_LFR_MAX_FRAMES;
+        }
+        return m_frames.size();
+    }
+    int32_t get_expected_hp_sum(size_t frame) const;
     const replay_header_t& get_header() const { return m_header; }
     replay_format_t get_format() const { return m_format; }
     const std::vector<uint8_t>& get_raw_block() const { return m_raw_block; }
