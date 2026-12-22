@@ -31,8 +31,8 @@ def discover_lfr_files(targets: list[str]) -> tuple[list[Path], list[str]]:
             if p.suffix.lower() == ".lfr":
                 found[p.resolve()] = None
         else:
-            for child in sorted(p.rglob("*.lfr")):
-                if child.is_file():
+            for child in sorted(p.rglob("*")):
+                if child.is_file() and child.suffix.lower() == ".lfr":
                     found[child.resolve()] = None
     return sorted(found.keys(), key=lambda x: str(x).lower()), missing
 
