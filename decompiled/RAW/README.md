@@ -33,10 +33,18 @@ For a buildable C target with all synthetic types, calling convention shims, and
 
 ---
 
-## Function Index (141 Decompiled Routines)
+## Function Index (185 Decompiled Routines)
 
 | Virtual Address | File Path | Subsystem | Original Routine Description |
 | :--- | :--- | :--- | :--- |
+| `0x00401000` | [`graphics/func_00401000_ddraw_create_init.c`](graphics/func_00401000_ddraw_create_init.c) | Graphics | DirectDraw startup, cooperative level & display mode setup (DDStartup) |
+| `0x00401090` | [`graphics/func_00401090_ddraw_create_flip_surfaces.c`](graphics/func_00401090_ddraw_create_flip_surfaces.c) | Graphics | DirectDraw complex flipping primary & attached backbuffer surface creator |
+| `0x00401110` | [`graphics/func_00401110_ddraw_create_fake_flipper.c`](graphics/func_00401110_ddraw_create_fake_flipper.c) | Graphics | DirectDraw windowed primary & offscreen backbuffer creator (DDCreateFakeFlipper) |
+| `0x004011d0` | [`graphics/func_004011d0_ddraw_init_windowed_clipper.c`](graphics/func_004011d0_ddraw_init_windowed_clipper.c) | Graphics | Windowed fake-flipper creation, DirectDraw clipper attachment & ShowWindow |
+| `0x00401250` | [`graphics/func_00401250_ddraw_fill_surface.c`](graphics/func_00401250_ddraw_fill_surface.c) | Graphics | DirectDraw full-surface solid color fill via Blt(DDBLT_COLORFILL) |
+| `0x00401290` | [`graphics/func_00401290_gdi_draw_text.c`](graphics/func_00401290_gdi_draw_text.c) | Graphics | DirectDraw surface GetDC + GDI TextOutA string renderer |
+| `0x00401300` | [`graphics/func_00401300_ddraw_full_configure.c`](graphics/func_00401300_ddraw_full_configure.c) | Graphics | Fullscreen DirectDraw double/single/fake-flipper fallback configuration (DDFullConfigure) |
+| `0x004013d0` | [`graphics/func_004013d0_ddraw_copy_bitmap.c`](graphics/func_004013d0_ddraw_copy_bitmap.c) | Graphics | Copy GDI HBITMAP onto DirectDraw surface via StretchBlt (DDCopyBitmap) |
 | `0x004014e0` | [`audio/func_004014e0_sound_load_wav.c`](audio/func_004014e0_sound_load_wav.c) | Audio | RIFF WAVE audio parser & secondary buffer allocation |
 | `0x00401970` | [`audio/func_00401970_sound_init.c`](audio/func_00401970_sound_init.c) | Audio | DirectSound subsystem initialization |
 | `0x004019b0` | [`audio/func_004019b0_sound_cleanup.c`](audio/func_004019b0_sound_cleanup.c) | Audio | DirectSound device release & buffer destruction |
@@ -58,7 +66,13 @@ For a buildable C target with all synthetic types, calling convention shims, and
 | `0x004025d0` | [`audio/func_004025d0_bgm_select.c`](audio/func_004025d0_bgm_select.c) | Audio | Stage / Boss / Random Track Selection |
 | `0x00402810` | [`audio/func_00402810_volume_adjust.c`](audio/func_00402810_volume_adjust.c) | Audio | Master sound effects volume attenuator |
 | `0x004028a0` | [`app/func_004028a0_recording_notify.c`](app/func_004028a0_recording_notify.c) | App | Recording screen HUD notifications & volume |
+| `0x00402a60` | [`net/func_00402a60_net_is_public_ipv4.c`](net/func_00402a60_net_is_public_ipv4.c) | Network | Filter private/loopback/link-local IPv4 prefixes (10., 192.168, 169.254, 127) |
+| `0x00402ad0` | [`net/func_00402ad0_net_select_local_ip.c`](net/func_00402ad0_net_select_local_ip.c) | Network | Scan hostent address list for first public IPv4 adapter via net_is_public_ipv4 |
 | `0x00402b60` | [`net/func_00402b60_net_init.c`](net/func_00402b60_net_init.c) | Network | WinSock initialization, socket binding & WSAAsyncSelect |
+| `0x00402d70` | [`net/func_00402d70_net_close_and_exit.c`](net/func_00402d70_net_close_and_exit.c) | Network | Send "Client want to EXIT." disconnect packet, close socket & WSACleanup |
+| `0x00402ec0` | [`net/func_00402ec0_net_async_socket_msg.c`](net/func_00402ec0_net_async_socket_msg.c) | Network | WSAAsyncSelect handler for FD_ACCEPT handshake, PRNG sync, FD_READ/CONNECT/CLOSE |
+| `0x004031b0` | [`net/func_004031b0_net_lobby_input_ctor.c`](net/func_004031b0_net_lobby_input_ctor.c) | Network | Network IP/lobby text field constructor (zeros state & length fields) |
+| `0x004031d0` | [`net/func_004031d0_net_lobby_key_msg.c`](net/func_004031d0_net_lobby_key_msg.c) | Network | Network IP/lobby text field keystroke handler (alphanumeric, dot, backspace, enter) |
 | `0x00403270` | [`gameplay/func_00403270_teleport.c`](gameplay/func_00403270_teleport.c) | Gameplay | Rudolf team teleportation coordinate resolution |
 | `0x004034e0` | [`core/func_004034e0_abs.c`](core/func_004034e0_abs.c) | Core | Fast integer absolute value computation |
 | `0x004034f0` | [`gameplay/func_004034f0_ai_dodge.c`](gameplay/func_004034f0_ai_dodge.c) | Gameplay | AI combat dodge / evasive roll maneuver & defense |
@@ -71,7 +85,14 @@ For a buildable C target with all synthetic types, calling convention shims, and
 | `0x00408cb0` | [`gameplay/func_00408cb0_ai_weapon_decision.c`](gameplay/func_00408cb0_ai_weapon_decision.c) | Gameplay | AI weapon pickup, throw & drink decision helper |
 | `0x004094b0` | [`gameplay/func_004094b0_ai_controller.c`](gameplay/func_004094b0_ai_controller.c) | Gameplay | Primary AI controller, target acquisition & state machine |
 | `0x0040bbf0` | [`data/func_0040bbf0_frame_ctor.c`](data/func_0040bbf0_frame_ctor.c) | Data | Frame structure constructor & zeroing |
+| `0x0040bd90` | [`data/func_0040bd90_load_dat_sound_slot.c`](data/func_0040bd90_load_dat_sound_slot.c) | Data | Deduplicated .dat WAV sound slot loader & cache lookup |
 | `0x0040be70` | [`data/func_0040be70_calc_frame_coords.c`](data/func_0040be70_calc_frame_coords.c) | Data | Sprite sheet UV cell coordinate calculator |
+| `0x0040bf30` | [`graphics/func_0040bf30_file_get_frame_width.c`](graphics/func_0040bf30_file_get_frame_width.c) | Graphics | Frame sprite cell width lookup from file_t sheet table |
+| `0x0040bfb0` | [`graphics/func_0040bfb0_file_get_frame_height.c`](graphics/func_0040bfb0_file_get_frame_height.c) | Graphics | Frame sprite cell height lookup from file_t sheet table |
+| `0x0040c030` | [`graphics/func_0040c030_load_bg_surfaces.c`](graphics/func_0040c030_load_bg_surfaces.c) | Graphics | Allocate and load DirectDraw BMP surfaces for a background slot |
+| `0x0040c0e0` | [`graphics/func_0040c0e0_free_bg_surfaces.c`](graphics/func_0040c0e0_free_bg_surfaces.c) | Graphics | Release DirectDraw surfaces and free wrappers for a background slot |
+| `0x0040c160` | [`data/func_0040c160_load_bg_dat.c`](data/func_0040c160_load_bg_dat.c) | Data | Decrypt and parse background bg.dat layer & parallax script |
+| `0x0040c910` | [`data/func_0040c910_stage_dat_loader.c`](data/func_0040c910_stage_dat_loader.c) | Data | Decrypt and parse data\stage.dat stage, phase, wave & boss script |
 | `0x0040d0a0` | [`data/func_0040d0a0_save_dat.c`](data/func_0040d0a0_save_dat.c) | Data | Character `.dat` file serializer |
 | `0x0040d940` | [`data/func_0040d940_frame_present.c`](data/func_0040d940_frame_present.c) | Data | Frame presence validation check on `.dat` slot |
 | `0x0040d960` | [`gameplay/func_0040d960_object_frame_advance.c`](gameplay/func_0040d960_object_frame_advance.c) | Gameplay | Per-object frame timer, sound trigger & `frame.next` advancement |
@@ -81,6 +102,7 @@ For a buildable C target with all synthetic types, calling convention shims, and
 | `0x0040e450` | [`gameplay/func_0040e450_input_history_push.c`](gameplay/func_0040e450_input_history_push.c) | Gameplay | 5-entry object input history shift register (`+0x408..+0x418`) |
 | `0x0040e490` | [`gameplay/func_0040e490_object_physics_tick.c`](gameplay/func_0040e490_object_physics_tick.c) | Gameplay | Per-object physics, velocity integration, gravity, landing & opoint tick |
 | `0x0040ef70` | [`data/func_0040ef70_load_dat.c`](data/func_0040ef70_load_dat.c) | Data | Master `.dat` script lexer & block parser |
+| `0x004122f0` | [`data/func_004122f0_load_data_txt.c`](data/func_004122f0_load_data_txt.c) | Data | Master data\data.txt manifest parser (<object> & <background> loader) |
 | `0x00412800` | [`gameplay/func_00412800_combo_dra.c`](gameplay/func_00412800_combo_dra.c) | Gameplay | Special-move combo recognizer (`D > R > A` -> `hit_Fa`) |
 | `0x004128f0` | [`gameplay/func_004128f0_combo_dla.c`](gameplay/func_004128f0_combo_dla.c) | Gameplay | Special-move combo recognizer (`D > L > A` -> `hit_Fa`) |
 | `0x004129e0` | [`gameplay/func_004129e0_combo_dua.c`](gameplay/func_004129e0_combo_dua.c) | Gameplay | Special-move combo recognizer (`D > U > A` -> `hit_Ua` + Louis armor break) |
@@ -92,10 +114,13 @@ For a buildable C target with all synthetic types, calling convention shims, and
 | `0x00412f40` | [`gameplay/func_00412f40_combo_dja.c`](gameplay/func_00412f40_combo_dja.c) | Gameplay | Special-move combo recognizer (`D > J > A` -> `hit_ja`) |
 | `0x00413080` | [`gameplay/func_00413080_object_input_tick.c`](gameplay/func_00413080_object_input_tick.c) | Gameplay | Master per-object input/state tick & combo recognizer dispatcher |
 | `0x004143d0` | [`data/func_004143d0_file_ctor.c`](data/func_004143d0_file_ctor.c) | Data | Character file data structure constructor |
+| `0x00414450` | [`data/func_00414450_cipher_cli_vk_to_char.c`](data/func_00414450_cipher_cli_vk_to_char.c) | Data | Virtual-key to ASCII character translator for dat_cipher_cli |
 | `0x004146b0` | [`data/func_004146b0_encrypt_dat.c`](data/func_004146b0_encrypt_dat.c) | Data | Character `.dat` encryption cipher serializer |
 | `0x004148a0` | [`data/func_004148a0_decrypt_dat.c`](data/func_004148a0_decrypt_dat.c) | Data | 123-byte header skip & Vigenère cipher decrypter |
 | `0x00414a30` | [`data/func_00414a30_decrypt_dat_to_file.c`](data/func_00414a30_decrypt_dat_to_file.c) | Data | Decrypted `.dat` file exporter |
-| `0x00414b70` | [`data/func_00414b70_stage_dat_loader.c`](data/func_00414b70_stage_dat_loader.c) | Data | Interactive `.dat` encrypt/decrypt CLI tool ("Doing what ('E'=encrp, 'D'=decrp)?", `helpme`) |
+| `0x00414b70` | [`data/func_00414b70_dat_cipher_cli.c`](data/func_00414b70_dat_cipher_cli.c) | Data | Interactive .dat encrypt/decrypt CLI tool ("Doing what ('E'=encrp, 'D'=decrp)?", helpme) |
+| `0x00415140` | [`graphics/func_00415140_consume_key_press.c`](graphics/func_00415140_consume_key_press.c) | Graphics | Single-shot virtual key press consumer ('d' -> 'u' in DAT_00455378) |
+| `0x00415160` | [`graphics/func_00415160_fill_color_rect.c`](graphics/func_00415160_fill_color_rect.c) | Graphics | Backbuffer solid-color rectangle fill via DirectDraw Blt(DDBLT_COLORFILL) |
 | `0x004151d0` | [`graphics/func_004151d0_frame_debugger.c`](graphics/func_004151d0_frame_debugger.c) | Graphics | Frame debugger HUD, sprite rendering dispatch & box overlay |
 | `0x00416c70` | [`app/func_00416c70_unlock_chars_toggle.c`](app/func_00416c70_unlock_chars_toggle.c) | App | Secret character unlock toggle (`lf2.net`) & replay unlock flag |
 | `0x00416ca0` | [`app/func_00416ca0_unlock_fkeys_toggle.c`](app/func_00416ca0_unlock_fkeys_toggle.c) | App | Secret F-key unlock toggle (`herofighter.com`) & replay unlock flag |
@@ -124,10 +149,12 @@ For a buildable C target with all synthetic types, calling convention shims, and
 | `0x00419a60` | [`gameplay/func_00419a60_input_ai_dispatch.c`](gameplay/func_00419a60_input_ai_dispatch.c) | Gameplay | Master per-slot controller / AI input dispatch & loop |
 | `0x00419e40` | [`gameplay/func_00419e40_global_ctor.c`](gameplay/func_00419e40_global_ctor.c) | Gameplay | Global game manager state constructor / existence reset |
 | `0x00419e60` | [`audio/func_00419e60_sound_flush.c`](audio/func_00419e60_sound_flush.c) | Audio | Spatialized sound queue flush & DirectSound pan/volume dispatch |
+| `0x0041a050` | [`graphics/func_0041a050_render_default_arena_bg.c`](graphics/func_0041a050_render_default_arena_bg.c) | Graphics | Built-in fallback arena background & perspective grid renderer |
 | `0x0041a250` | [`graphics/func_0041a250_background_update.c`](graphics/func_0041a250_background_update.c) | Graphics | Background update, parallax scrolling layer calculation & camera bounds |
 | `0x0041a5a0` | [`graphics/func_0041a5a0_render_scene.c`](graphics/func_0041a5a0_render_scene.c) | Graphics | Master scene rendering dispatcher & Z-sorting pass |
 | `0x0041ae60` | [`graphics/func_0041ae60_render_hud_bars.c`](graphics/func_0041ae60_render_hud_bars.c) | Graphics | In-game HUD HP/MP gauge bar renderer |
 | `0x0041b130` | [`graphics/func_0041b130_render_hud_status.c`](graphics/func_0041b130_render_hud_status.c) | Graphics | In-game HUD player status & score renderer |
+| `0x0041b390` | [`app/func_0041b390_render_replay_hud.c`](app/func_0041b390_render_replay_hud.c) | App | Replay playback HUD overlay renderer (author, info & elapsed/total timer) |
 | `0x0041b5d0` | [`gameplay/func_0041b5d0_camera_stage_bounds.c`](gameplay/func_0041b5d0_camera_stage_bounds.c) | Gameplay | Stage camera bounds, phase scroll lock & enemy wave spawner |
 | `0x0041bc90` | [`net/func_0041bc90_battle_main_loop.c`](net/func_0041bc90_battle_main_loop.c) | Network | Master battle main loop, lockstep frame pacing & input sampling |
 | `0x00422ac0` | [`core/func_00422ac0_prng_seed.c`](core/func_00422ac0_prng_seed.c) | Core | PRNG lookup table re-seed & linear congruential init |
@@ -141,6 +168,8 @@ For a buildable C target with all synthetic types, calling convention shims, and
 | `0x00423910` | [`app/func_00423910_menu_bg_free.c`](app/func_00423910_menu_bg_free.c) | App | Menu background surface deallocation & release |
 | `0x00423940` | [`graphics/func_00423940_text_box.c`](graphics/func_00423940_text_box.c) | Graphics | In-game text box string rendering with shadow |
 | `0x00423a70` | [`graphics/func_00423a70_text_shadow.c`](graphics/func_00423a70_text_shadow.c) | Graphics | Drop-shadowed text blit helper |
+| `0x00423b00` | [`app/func_00423b00_ad_banner_render.c`](app/func_00423b00_ad_banner_render.c) | App | Menu ad banner rotator, hover highlight & click URL launcher (ShellExecuteA) |
+| `0x004242e0` | [`app/func_004242e0_loading_progress_tick.c`](app/func_004242e0_loading_progress_tick.c) | App | 30 FPS asset loading progress bar tick, ad click handler & message pump |
 | `0x004246b0` | [`app/func_004246b0_options_screen.c`](app/func_004246b0_options_screen.c) | App | Options & control configuration screen state machine |
 | `0x00429730` | [`app/func_00429730_charmenu_flow.c`](app/func_00429730_charmenu_flow.c) | App | Character select menu flow, replay filename formatting & mode transitions |
 | `0x0042e100` | [`gameplay/func_0042e100_attack_process.c`](gameplay/func_0042e100_attack_process.c) | Gameplay | Master 4,000-line combat attack effect dispatcher |
@@ -153,28 +182,43 @@ For a buildable C target with all synthetic types, calling convention shims, and
 | `0x00437220` | [`app/func_00437220_survival_curtain.c`](app/func_00437220_survival_curtain.c) | App | Stage clear / survival game-over transition curtain |
 | `0x00437400` | [`app/func_00437400_spawn_unit.c`](app/func_00437400_spawn_unit.c) | App | Unit spawn allocation & world object table insert |
 | `0x00437860` | [`app/func_00437860_battle_status.c`](app/func_00437860_battle_status.c) | App | Battle status HUD, reinforcement waves & survival timer |
-| `0x004389a0` | [`app/func_004389a0_draw_select_rect.c`](app/func_004389a0_draw_select_rect.c) | Graphics | Selection cursor animated border renderer |
-| `0x00438ad0` | [`app/func_00438ad0_draw_border_rect.c`](app/func_00438ad0_draw_border_rect.c) | Graphics | Outlined rectangle border renderer |
+| `0x004389a0` | [`app/func_004389a0_draw_select_rect.c`](app/func_004389a0_draw_select_rect.c) | App | Selection cursor animated border renderer |
+| `0x00438ad0` | [`app/func_00438ad0_draw_border_rect.c`](app/func_00438ad0_draw_border_rect.c) | App | Outlined rectangle border renderer |
 | `0x00438b40` | [`app/func_00438b40_battle_mode.c`](app/func_00438b40_battle_mode.c) | App | Master Battle Mode army & skirmish squad manager |
+| `0x0043a860` | [`app/func_0043a860_battle_mode_hud.c`](app/func_0043a860_battle_mode_hud.c) | App | Battle Mode army HUD (Man/HP/Reserve/Die/Defense) & reserve troop spawner |
 | `0x0043b3d0` | [`app/func_0043b3d0_wndproc.c`](app/func_0043b3d0_wndproc.c) | App | Win32 WindowProc, key table & cheat code recognizers |
 | `0x0043bdd0` | [`app/func_0043bdd0_create_window.c`](app/func_0043bdd0_create_window.c) | App | Win32 CreateWindowEx setup |
 | `0x0043bec0` | [`graphics/func_0043bec0_init_display.c`](graphics/func_0043bec0_init_display.c) | Graphics | DirectDraw 6 display mode initialization |
 | `0x0043bf10` | [`core/func_0043bf10_joystick_init.c`](core/func_0043bf10_joystick_init.c) | Core | DirectInput joystick controller initialization |
 | `0x0043c0c0` | [`core/func_0043c0c0_http_download.c`](core/func_0043c0c0_http_download.c) | Core | WinINet HTTP background update downloader |
+| `0x0043c240` | [`core/func_0043c240_ad_thread_proc.c`](core/func_0043c240_ad_thread_proc.c) | Core | Background WinINet advertising manifest & banner download worker thread |
 | `0x0043c450` | [`core/func_0043c450_ad_thread_start.c`](core/func_0043c450_ad_thread_start.c) | Core | Advertising banner worker thread starter |
+| `0x0043c4a0` | [`app/func_0043c4a0_ad_banner_init.c`](app/func_0043c4a0_ad_banner_init.c) | App | Parse data\adinfo.txt schedule timestamp and select active ad banner slot |
+| `0x0043c690` | [`app/func_0043c690_ad_info_reset.c`](app/func_0043c690_ad_info_reset.c) | App | Reset data\adinfo.txt to default ("now 0 4 <end>") and init ad0 paths |
+| `0x0043c710` | [`app/func_0043c710_ad_info_save.c`](app/func_0043c710_ad_info_save.c) | App | Save current ad schedule state and active ad slot to data\adinfo.txt |
 | `0x0043c780` | [`graphics/func_0043c780_load_ui_surfaces.c`](graphics/func_0043c780_load_ui_surfaces.c) | Graphics | Embedded UI bitmap surface loader |
 | `0x0043cc60` | [`graphics/func_0043cc60_load_ui_2_surface.c`](graphics/func_0043cc60_load_ui_2_surface.c) | Graphics | Embedded UI secondary surface cache loader |
 | `0x0043cf40` | [`app/func_0043cf40_winmain.c`](app/func_0043cf40_winmain.c) | App | WinMain entry point & 30.3 FPS game loop |
+| `0x0043d230` | [`app/func_0043d230_win32_message_pump.c`](app/func_0043d230_win32_message_pump.c) | App | Non-blocking Win32 PeekMessageA / TranslateMessage / DispatchMessageA pump |
+| `0x0043d280` | [`data/func_0043d280_replay_buffer_slot_free.c`](data/func_0043d280_replay_buffer_slot_free.c) | Data | Free and null out single heap replay buffer pointer slot |
 | `0x0043d2a0` | [`data/func_0043d2a0_replay_buffers_free.c`](data/func_0043d2a0_replay_buffers_free.c) | Data | Replay recording & playback buffer deallocator |
+| `0x0043d2c0` | [`app/func_0043d2c0_replay_pack_initial_state.c`](app/func_0043d2c0_replay_pack_initial_state.c) | App | Allocate 6.49 MB replay buffer and pack initial match state, names & PRNG table |
 | `0x0043db40` | [`data/func_0043db40_replay_write_frame.c`](data/func_0043db40_replay_write_frame.c) | Data | Per-frame 10-byte replay input recorder |
 | `0x0043dc50` | [`data/func_0043dc50_replay_read_frame.c`](data/func_0043dc50_replay_read_frame.c) | Data | Per-frame 10-byte replay input reader |
 | `0x0043dd60` | [`data/func_0043dd60_replay_save.c`](data/func_0043dd60_replay_save.c) | Data | Replay file save, zlib compression & secondary cipher |
 | `0x0043df00` | [`data/func_0043df00_replay_restore_cfg.c`](data/func_0043df00_replay_restore_cfg.c) | Data | Replay difficulty, player name & profile string restorer |
 | `0x0043dfa0` | [`data/func_0043dfa0_replay_unpack.c`](data/func_0043dfa0_replay_unpack.c) | Data | Replay memory buffer state unpacking & entity restoration |
 | `0x0043e620` | [`data/func_0043e620_replay_load.c`](data/func_0043e620_replay_load.c) | Data | Replay file load, secondary cipher de-obfuscation & inflation |
+| `0x0043e860` | [`graphics/func_0043e860_ddraw_check_surfaces.c`](graphics/func_0043e860_ddraw_check_surfaces.c) | Graphics | DirectDraw primary/backbuffer IsLost surface check |
 | `0x0043e890` | [`graphics/func_0043e890_ddraw_restore.c`](graphics/func_0043e890_ddraw_restore.c) | Graphics | DirectDraw surface restoration handler |
+| `0x0043e8e0` | [`app/func_0043e8e0_load_game_art_clear.c`](app/func_0043e8e0_load_game_art_clear.c) | App | Query primary surface pixel format and clear backbuffer (LoadGameArt) |
+| `0x0043e940` | [`app/func_0043e940_present_backbuffer.c`](app/func_0043e940_present_backbuffer.c) | App | Present frame via DirectDraw Flip (fullscreen modes 1/2) or Blt (windowed mode 3) |
 | `0x0043e9a0` | [`app/func_0043e9a0_game_mode_mgr.c`](app/func_0043e9a0_game_mode_mgr.c) | App | Game mode setup & developer cheat switches |
+| `0x0043ed10` | [`graphics/func_0043ed10_ddraw_load_bitmap.c`](graphics/func_0043ed10_ddraw_load_bitmap.c) | Graphics | Load BMP resource or file into new DirectDraw surface (DDLoadBitmap) |
+| `0x0043ee50` | [`graphics/func_0043ee50_load_bmp_surface.c`](graphics/func_0043ee50_load_bmp_surface.c) | Graphics | Load BMP art surface wrapper and apply black source color key |
+| `0x0043ef50` | [`graphics/func_0043ef50_release_surface.c`](graphics/func_0043ef50_release_surface.c) | Graphics | Release DirectDraw surface COM pointer in sprite wrapper |
 | `0x0043ef70` | [`graphics/func_0043ef70_clip_rect.c`](graphics/func_0043ef70_clip_rect.c) | Graphics | 2D software clipping against screen boundaries |
 | `0x0043f010` | [`graphics/func_0043f010_surface_blit.c`](graphics/func_0043f010_surface_blit.c) | Graphics | DirectDraw surface blit wrapper |
+| `0x0043f310` | [`graphics/func_0043f310_surface_subrect_blit.c`](graphics/func_0043f310_surface_subrect_blit.c) | Graphics | Opaque sub-rectangle DirectDraw Blt(DDBLT_WAIT) from sprite wrapper surface |
 | `0x0043f4b0` | [`data/func_0043f4b0_zlib_compress.c`](data/func_0043f4b0_zlib_compress.c) | Data | zlib compress buffer wrapper |
 | `0x0043f4d0` | [`data/func_0043f4d0_zlib_uncompress.c`](data/func_0043f4d0_zlib_uncompress.c) | Data | zlib uncompress buffer wrapper |
