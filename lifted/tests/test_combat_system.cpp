@@ -75,6 +75,9 @@ void test_attack_damage_and_flinch()
     attacker.team = 0;
 
     object_init(&victim);
+    victim.pic_x_gain = 0.0;
+    victim.y_accl = 0.0;
+    victim.z_accl = 0.0;
     victim.file = victim_file.get();
     victim.frame_id1 = 0;
     victim.frame_id4 = 0;
@@ -173,6 +176,9 @@ void test_knockdown_fall_state()
     attacker.team = 0;
 
     object_init(&victim);
+    victim.pic_x_gain = 0.0;
+    victim.y_accl = 0.0;
+    victim.z_accl = 0.0;
     victim.file = victim_file.get();
     victim.frame_id1 = 0;
     victim.frame_id4 = 0;
@@ -265,6 +271,9 @@ void test_defend_and_armor()
     object_t att, vic;
     object_init(&att);
     object_init(&vic);
+    vic.pic_x_gain = 0.0;
+    vic.y_accl = 0.0;
+    vic.z_accl = 0.0;
     att.file = att_file.get(); att.frame_id1 = 60; att.x = 100; att.z = 200; att.facing = FACING_RIGHT; att.team = 0;
     vic.file = vic_file.get(); vic.frame_id1 = 110; vic.x = 110; vic.z = 200; vic.facing = FACING_LEFT;  vic.team = 1;
 
@@ -666,6 +675,76 @@ void test_app_ctor_poisoned_memory()
     std::cout << "    app_t constructor and reset_input() safe on non-zero memory!" << std::endl;
 }
 
+void test_freeze_frame_bounds_and_dizzy_no_smoke()
+{
+    std::cout << "[+] Testing EFFECT_FREEZE (< 203) & dizzy state 16 no-smoke parity..." << std::endl;
+    global_t world{};
+
+    static itr_t frz_itr{};
+    frz_itr.kind = ITR_NORMAL_ATTACK;
+    frz_itr.effect = EFFECT_FREEZE;
+    frz_itr.x = 0; frz_itr.y = 0; frz_itr.w = 80; frz_itr.h = 80;
+    frz_itr.injury = 25; frz_itr.fall = 20; frz_itr.vrest = 5;
+
+    static bdy_t bdy{};
+    bdy.x = 0; bdy.y = 0; bdy.w = 80; bdy.h = 80;
+
+    auto att_file = std::make_unique<file_t>();
+    att_file->id = FREEZE_DAT; att_file->type = TYPE_CHARACTER;
+    att_file->frames[60].state = STATE_ATTACKING;
+    att_file->frames[60].itrs_size = 1; att_file->frames[60].itrs = &frz_itr;
+
+    auto vic_file = std::make_unique<file_t>();
+    vic_file->id = DENNIS_DAT; vic_file->type = TYPE_CHARACTER;
+    for (int fr : { 200, 201, 202, 203 }) {
+        vic_file->frames[fr].bdys_size = 1;
+        vic_file->frames[fr].bdys = &bdy;
+    }
+
+    object_t att, vic;
+    object_init(&att); object_init(&vic);
+    att.file = att_file.get(); att.frame_id1 = 60; att.frame_id4 = 60; att.x = 100; att.z = 200; att.team = 1;
+    vic.file = vic_file.get(); vic.x = 110; vic.z = 200; vic.team = 2;
+    world.objects[0] = &att; world.is_object_exists[0] = 1;
+    world.objects[1] = &vic; world.is_object_exists[1] = 1;
+
+    // Frames 200..202 are blocked from EFFECT_FREEZE re-hit; frame 203 is NOT blocked (199 < f && f < 0xcb)
+    for (uint32_t fr : { 200u, 201u, 202u }) {
+        att.arest = 0; att.successful_attacks = 0;
+        vic.frame_id1 = fr; vic.frame_id4 = fr; vic.vrest_of_objects[0] = 0; vic.hp = 500;
+        world.process_all_attacks();
+        assert(vic.hp == 500);
+    }
+    att.arest = 0; att.successful_attacks = 0;
+    vic.frame_id1 = 203; vic.frame_id4 = 203; vic.vrest_of_objects[0] = 0; vic.hp = 500;
+    world.process_all_attacks();
+    assert(vic.hp == 475);
+
+    // Dizzy state (16 = STATE_FIRE alias) must NOT spawn broken_weapon smoke puffs in step_battle_frame
+    auto app = std::make_unique<app_t>();
+    app->set_selected_mode(MODE_VS);
+    global_t& aw = app->get_world();
+    auto f_dizzy = std::make_unique<file_t>(); f_dizzy->id = DAVIS_DAT; f_dizzy->type = TYPE_CHARACTER;
+    f_dizzy->frames[10].state = 16; f_dizzy->frames[10].wait = 5; f_dizzy->frames[10].next = 0;
+    f_dizzy->frames[0].state = STATE_STANDING; f_dizzy->frames[0].wait = 5;
+    auto f_bw = std::make_unique<file_t>(); f_bw->id = BROKEN_WEAPON_DAT; f_bw->type = TYPE_ATTACK;
+    aw.files[0] = f_dizzy.get(); aw.files[1] = f_bw.get();
+    object_t* objs = app->get_fighters();
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_init(&objs[i]); aw.objects[i] = &objs[i];
+    }
+    aw.is_object_exists[0] = 1;
+    objs[0].file = f_dizzy.get();
+    objs[0].x_velocity = 0.0; objs[0].y_velocity = 0.0; objs[0].z_velocity = 0.0;
+    objs[0].frame_id1 = 10; objs[0].frame_id2 = 10; objs[0].frame_id3 = 10; objs[0].wait_counter = 5;
+    app->step_battle_frame();
+    for (uint32_t s = 20; s < MAX_OBJECTS; ++s) {
+        assert(aw.is_object_exists[s] == 0);
+    }
+
+    std::cout << "    EFFECT_FREEZE (< 203) & dizzy state 16 no-smoke parity verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -679,6 +758,7 @@ int main(int argc, char* argv[])
     test_weapon_strength_pickup_and_catch_itrs();
     test_special_itrs_and_criminal_rescue();
     test_master_battle_frame_loop();
+    test_freeze_frame_bounds_and_dizzy_no_smoke();
     std::cout << "[SUCCESS] All Combat Engine & Action Dispatcher tests passed with 100% precision!" << std::endl;
     return 0;
 }

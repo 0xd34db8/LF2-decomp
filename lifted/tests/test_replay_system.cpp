@@ -792,6 +792,90 @@ void test_multiframe_combat_projectile_weapon_replay_parity() {
     std::cout << "    170-frame combat/projectile/weapon .lfr determinism & desync detection verified 100%!" << std::endl;
 }
 
+void test_replay_bg_index_and_stage_seed_restoration() {
+    std::cout << "[+] Testing replay bg_id index lookup, hero bag & stage_seed restoration..." << std::endl;
+    const std::string orig_cwd = std::filesystem::current_path().string();
+    const std::filesystem::path tmp_path = std::filesystem::temp_directory_path() / "tmp_replay_idx_test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_path, ec);
+    std::filesystem::create_directories(tmp_path);
+    const std::string tmp_dir = tmp_path.generic_string();
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    const std::string tmp_obj = tmp_dir + "/hero.dat";
+    const std::string tmp_bg0 = tmp_dir + "/bg0.dat";
+    const std::string tmp_bg1 = tmp_dir + "/bg1.dat";
+    const std::string tmp_stg = tmp_dir + "/stage.dat";
+    const std::string tmp_data = tmp_dir + "/data.txt";
+    const std::string tmp_lfr = tmp_dir + "/idx.lfr";
+
+    auto write_enc = [](const std::string& p, const std::string& txt) {
+        auto enc = cipher_t::encrypt(txt);
+        std::ofstream f(p, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(enc.data()), static_cast<std::streamsize>(enc.size()));
+    };
+    write_enc(tmp_obj, "<bmp_begin>\nname: Dummy\n<bmp_end>\n<frame> 0 stand\n pic: 0 state: 0 wait: 3 next: 0\n<frame_end>\n");
+    write_enc(tmp_bg0, "name: ArenaZero\nwidth: 1111 zboundary: 300 450\n");
+    write_enc(tmp_bg1, "name: ArenaOne\nwidth: 2222 zboundary: 310 460\n");
+    write_enc(tmp_stg, "<stage> id: 0\n<phase> bound: 900\n<phase_end>\n<stage_end>\n");
+    {
+        std::ofstream f(tmp_data);
+        f << "<object>\n"
+          << "id: 11 type: 0 file: " << tmp_obj << "\n"
+          << "<object_end>\n"
+          << "<background>\n"
+          << "id: 4 file: " << tmp_bg0 << "\n"
+          << "id: 7 file: " << tmp_bg1 << "\n"
+          << "<background_end>\n";
+    }
+
+    auto write_lfr = [&](int32_t bg_idx, int32_t stage_seed, const int32_t bag[10], int32_t extra) {
+        std::vector<uint8_t> block(AUTHENTIC_LFR_BLOCK_SIZE, 0);
+        auto w32 = [&](size_t off, int32_t v) { std::memcpy(block.data() + off, &v, 4); };
+        w32(0x52 * 4, 0); // MODE_VS
+        w32(0x69 * 4, bg_idx);
+        for (int k = 0; k < 10; ++k) w32((0x522 + k) * 4, bag[k]);
+        w32(0x52c * 4, extra);
+        w32(0x52d * 4, stage_seed);
+        std::vector<uint8_t> comp;
+        assert(compress_replay_stream(block.data(), block.size(), comp));
+        replay_cipher_encrypt(comp.data(), comp.size());
+        std::ofstream out(tmp_lfr, std::ios::binary);
+        uint32_t csz = static_cast<uint32_t>(comp.size());
+        out.write(reinterpret_cast<const char*>(&csz), 4);
+        out.write(reinterpret_cast<const char*>(comp.data()), static_cast<std::streamsize>(comp.size()));
+    };
+
+    assert(app.load_game_manifest(tmp_data, tmp_stg, false));
+    assert(app.get_backgrounds().size() == 2);
+
+    const int32_t bag[10] = { 11, 10, 9, 8, 7, 6, 5, 4, 2, 1 };
+    write_lfr(1, 1, bag, 4); // bg_id=1 indexes m_backgrounds[1] ("ArenaOne"), NOT id==7
+    assert(app.start_replay_playback(tmp_lfr));
+    assert(app.get_background().name == "ArenaOne");
+    assert(app.get_background().width == 2222);
+    assert(app.get_input_phase() == 1);
+    int32_t out_bag[10]{};
+    int32_t out_cursor = -1;
+    get_spawn_hero_bag(out_bag, out_cursor);
+    assert(out_cursor == 4);
+    for (int k = 0; k < 10; ++k) assert(out_bag[k] == bag[k]);
+
+    // bg_id=99 selects default Arena 99 ("Lee On Road")
+    write_lfr(99, 0, bag, 0);
+    assert(app.start_replay_playback(tmp_lfr));
+    assert(app.get_background().name == "Lee On Road");
+    assert(app.get_input_phase() == 0);
+
+    app.shutdown();
+    std::filesystem::current_path(orig_cwd, ec);
+    std::filesystem::remove_all(tmp_path, ec);
+    std::cout << "    Replay bg_id index lookup, hero bag & stage_seed restoration verified!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -807,6 +891,7 @@ int main(int argc, char* argv[]) {
     test_replay_pack_initial_state();
     test_app_autorecord_browser_and_playback_roundtrip();
     test_multiframe_combat_projectile_weapon_replay_parity();
+    test_replay_bg_index_and_stage_seed_restoration();
 
     std::cout << "[SUCCESS] All Replay & Save System tests passed with 100% precision!" << std::endl;
     return 0;

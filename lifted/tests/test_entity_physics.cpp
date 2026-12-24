@@ -21,15 +21,33 @@ void test_object_init()
 
     assert(obj.x == 0 && obj.y == 0 && obj.z == 0);
     assert(obj.x_position == 0.0 && obj.y_position == 0.0 && obj.z_position == 0.0);
-    assert(obj.x_velocity == 0.0 && obj.y_velocity == 0.0 && obj.z_velocity == 0.0);
+    assert(obj.x_velocity == 0.1 && obj.y_velocity == 0.1 && obj.z_velocity == 0.1);
+    assert(obj.pic_x_gain == 0.1 && obj.y_accl == 0.1 && obj.z_accl == 0.1);
     assert(obj.frame_id1 == 0 && obj.frame_id2 == 0 && obj.frame_id3 == 0 && obj.frame_id4 == 0);
     assert(obj.facing == 0);
     assert(obj.wait_counter == 0);
     assert(obj.hp == 500 && obj.dark_hp == 500 && obj.max_hp == 500 && obj.mp == 500);
-    assert(obj.owner == -1 && obj.clone == -1 && obj.enemy == -1);
+    assert(obj.owner == 99 && obj.clone == -1 && obj.enemy == -1);
+    assert(obj.transformed_to_id == -1 && obj.fusion_state == -1 && obj.fusion_partner == -1);
     assert(obj.cpoint_hurt == 0 && obj.weapon_hp == 1000 && obj.ai_target_x == -1000 && obj.ai_target_z == -1000);
     assert(obj.attackable_distance == 1000);
     assert(obj.vulnerable_distance == 1000);
+
+    // 0x004061d0 initializes y_velocity = 0.1, causing frame 0 ground crouch (219) in 0x0040e490
+    auto f = std::make_unique<file_t>();
+    std::memset(f.get(), 0, sizeof(file_t));
+    f->type = TYPE_CHARACTER;
+    obj.file = f.get();
+    obj.frame_id1 = 0;
+    object_physics_tick(&obj, 0);
+    assert(obj.frame_id1 == 219);
+    assert(obj.y_velocity == 0.0 && obj.y_position == 0.0);
+
+    object_init(&obj);
+    obj.file = f.get();
+    obj.y_velocity = 0.0;
+    object_physics_tick(&obj, 0);
+    assert(obj.frame_id1 == 0);
 
     for (int i = 0; i < 400; ++i)
     {

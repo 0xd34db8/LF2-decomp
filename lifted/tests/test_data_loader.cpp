@@ -412,6 +412,27 @@ int main(int argc, char* argv[]) {
         std::remove(cli_dec.c_str());
     }
 
+    // -------------------------------------------------------------
+    // Test 10: Default frame.wait == 0 and cpoint.throwvx == 0 parity (0x0040bbf0 / 0x0040ef70)
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing default frame.wait == 0 and cpoint.throwvx == 0 parity..." << std::endl;
+    {
+        auto f = std::make_unique<lf2::file_t>();
+        const std::string dat =
+            "<bmp_begin>\nname: CpointDefault\n<bmp_end>\n"
+            "<frame> 0 stand\n pic: 0 state: 0\n<frame_end>\n"
+            "<frame> 120 catch\n pic: 1 state: 9 wait: 3 next: 0\n"
+            "  cpoint:\n    kind: 1 x: 30 y: 40 vaction: 130\n  cpoint_end:\n"
+            "<frame_end>\n";
+        assert(lf2::dat_loader_t::parse_content(f.get(), dat, 11, lf2::TYPE_CHARACTER));
+        assert(f->frames[0].wait == 0);
+        assert(f->frames[1].wait == 0);
+        assert(f->frames[120].cpoint.kind == 1);
+        assert(f->frames[120].cpoint.vaction == 130);
+        assert(f->frames[120].cpoint.throwvx == 0);
+        lf2::dat_loader_t::free_file_resources(f.get());
+    }
+
     std::cout << "[SUCCESS] All Data-Driven Core tests passed with 100% precision!" << std::endl;
     return 0;
 }
