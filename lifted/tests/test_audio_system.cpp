@@ -242,6 +242,9 @@ void test_dat_sound_slot_and_battle_frame_sound_wiring()
     fighters[0].file = fighter_file.get();
     fighters[0].x = 600;
     fighters[0].x_position = 600.0;
+    fighters[0].x_velocity = 0.0;
+    fighters[0].y_velocity = 0.0;
+    fighters[0].z_velocity = 0.0;
     fighters[0].frame_id1 = 0;
     fighters[0].frame_id2 = 0;
     fighters[0].wait_counter = 0;

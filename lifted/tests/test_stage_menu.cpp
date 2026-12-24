@@ -461,6 +461,7 @@ void test_spawn_unit_parity()
     assert(world.objects[21]->hp == 200 && world.objects[21]->team == 5);
     assert(world.objects[21]->blink_time == 20 && world.objects[21]->frame_id1 == 12);
     assert(world.objects[21]->y == -15);
+    assert(world.objects[21]->y_velocity == 0.0 && world.objects[21]->z_velocity == 0.1);
     assert(world.objects[21]->x >= 500 && world.objects[21]->x < 800);
     assert(world.objects[21]->z >= 350 && world.objects[21]->z < 470);
     assert(world.objects[21]->facing == ((env.bg_width - 794 < world.objects[21]->x) ? FACING_LEFT : FACING_RIGHT));
@@ -1117,6 +1118,75 @@ void test_stage_survival_bounds_and_curtain()
     std::cout << "    Stage 1-5, 0x0041b5d0 bounds, Go->, Survival & 0x00437220 curtain verified!" << std::endl;
 }
 
+void test_battle_status_phase_and_reinforcements()
+{
+    std::cout << "[+] Testing 0x00437860 battle_status phase/reinforcement state machine..." << std::endl;
+    stage_manager_t mgr;
+    assert(mgr.parse_stage_text(
+        "<stage> id: 0\n"
+        "  <phase> bound: 900\n"
+        "    id: 30 hp: 50 times: 2 ratio: 1.0\n"
+        "  <phase_end>\n"
+        "  <phase> bound: 1300\n"
+        "    id: 30 hp: 60 times: 1\n"
+        "  <phase_end>\n"
+        "<stage_end>\n"));
+
+    global_t world{};
+    std::vector<std::unique_ptr<object_t>> pool;
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        pool.push_back(std::make_unique<object_t>());
+        world.objects[i] = pool.back().get();
+    }
+    auto f_hero = std::make_unique<file_t>(); f_hero->id = LOUIS_DAT; f_hero->type = TYPE_CHARACTER;
+    auto f_bandit = std::make_unique<file_t>(); f_bandit->id = BANDIT_DAT; f_bandit->type = TYPE_CHARACTER;
+    world.files[0] = f_hero.get();
+    world.files[1] = f_bandit.get();
+
+    // 1 active player -> ratio 1.0 => concurrent_cap = 1, total_to_spawn = 2
+    world.is_object_exists[0] = 1;
+    world.objects[0]->file = f_hero.get();
+    world.objects[0]->team = 1;
+
+    mgr.prepare_battle_status(0, 0, 2400, 350, 470);
+    assert(mgr.is_battle_status_active() && mgr.get_battle_phase_idx() == -1);
+
+    int32_t cam_bound = 0, x_bound = 0, banner = 70, clear_st = 0, curtain = 0;
+    bool go_ind = false;
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain);
+    assert(mgr.get_battle_phase_idx() == 0);
+    assert(x_bound == 900 && cam_bound == 900 - 794);
+    assert(banner == 69);
+
+    int32_t first_enemy = -1;
+    int32_t enemy_count = 0;
+    for (int32_t i = 20; i < static_cast<int32_t>(MAX_OBJECTS); ++i) {
+        if (world.is_object_exists[i]) { first_enemy = i; enemy_count++; }
+    }
+    assert(enemy_count == 1 && first_enemy >= 20);
+    assert(world.objects[first_enemy]->y_velocity == 0.0);
+
+    // Defeat first bandit -> 2-pass respawn spawns reinforcement 2/2 in phase 0
+    world.is_object_exists[first_enemy] = 0;
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain);
+    assert(mgr.get_battle_phase_idx() == 0);
+    int32_t second_enemy = -1;
+    enemy_count = 0;
+    for (int32_t i = 20; i < static_cast<int32_t>(MAX_OBJECTS); ++i) {
+        if (world.is_object_exists[i]) { second_enemy = i; enemy_count++; }
+    }
+    assert(enemy_count == 1 && second_enemy >= 20);
+
+    // Defeat second bandit -> phase 0 cleared; next step advances to phase 1
+    world.is_object_exists[second_enemy] = 0;
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain);
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain);
+    assert(mgr.get_battle_phase_idx() == 1);
+    assert(x_bound == 1300 && cam_bound == 1300 - 794);
+
+    std::cout << "    0x00437860 phase advance, ratio cap & 2-pass reinforcement respawn verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -1128,6 +1198,7 @@ int main(int argc, char* argv[])
     test_stage_dat_loader_binary_parity();
     test_hud_overlays_loading_and_charmenu();
     test_spawn_unit_parity();
+    test_battle_status_phase_and_reinforcements();
     test_app_manifest_and_bgm_wiring();
     test_render_scene_scoreboard_and_recording_notify();
     test_menu_input_reset_and_mouse_navigation();
