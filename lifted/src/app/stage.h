@@ -60,8 +60,20 @@ struct stage_spawn_env_t {
 
 // 1:1 Lift of 0x00437400: Spawns a stage enemy, random pool unit, or item/weapon
 void reset_spawn_hero_bag();
+void set_spawn_hero_bag(const int32_t bag[10], int32_t cursor);
+void set_spawn_hero_bag_cursor(int32_t cursor);
+void get_spawn_hero_bag(int32_t out_bag[10], int32_t& out_cursor);
 int32_t spawn_unit(global_t* world, stage_unit_spawn_state_t& entry, int32_t instance_idx,
                    const stage_spawn_env_t& env = {});
+
+struct stage_runtime_entry_t {
+    stage_unit_spawn_state_t state{};
+    int32_t total_to_spawn = 0;   // param_1[1]
+    int32_t concurrent_cap = 0;   // param_1[2]
+    int32_t role = 0;             // param_1[0x36]: 0=normal, 1=<soldier>, 2=<boss>
+    double ratio = 0.0;           // param_1[0x34]
+    uint32_t times = 1;           // param_1[0x2e]
+};
 
 // Stage mode progression engine: loads authentic stage.dat files and coordinates phase events
 class stage_manager_t {
@@ -73,6 +85,19 @@ public:
 
     void start_stage(uint32_t stage_id, global_t* world);
     void update_stage(global_t* world, double camera_x);
+
+    // 1:1 Lift of 0x00437860: Authentic battle_status phase/ratio/reinforcement state machine
+    void prepare_battle_status(uint32_t stage_id, int32_t difficulty,
+                               int32_t bg_width, int32_t bg_zmin, int32_t bg_zmax);
+    bool is_battle_status_active() const { return m_battle_status_active; }
+    int32_t get_battle_phase_idx() const { return m_battle_phase_idx; }
+    void step_battle_status(global_t* world,
+                            int32_t& inout_camera_bound,
+                            int32_t& inout_player_x_bound,
+                            int32_t& inout_banner_timer,
+                            bool& inout_go_indicator,
+                            int32_t& inout_clear_state,
+                            int32_t& inout_curtain_step);
 
     void set_difficulty(int32_t difficulty) { m_difficulty = difficulty; }
     int32_t get_difficulty() const { return m_difficulty; }
@@ -105,6 +130,14 @@ private:
     int32_t m_bg_width = 2400;
     int32_t m_bg_zmin = 350;
     int32_t m_bg_zmax = 470;
+
+    // 0x00437860 battle_status runtime state
+    bool m_battle_status_active = false;
+    int32_t m_battle_phase_idx = -1;       // DAT_0044fb6c
+    int32_t m_survival_wave_idx = -1;      // DAT_0044f880
+    int32_t m_phase_cleared_flag = 0;      // DAT_00451b34
+    int32_t m_boss_alive_flag = 0;         // DAT_00451b30
+    std::vector<stage_runtime_entry_t> m_phase_entries;
 };
 
 } // namespace lf2

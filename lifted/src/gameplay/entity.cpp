@@ -19,10 +19,18 @@ void object_init(object_t* obj)
     std::memset(obj, 0, sizeof(object_t));
 
     // Exact ground-truth initializations from FUN_004061d0 (0x004061D0)
+    obj->pic_x_gain = 0.1;             // 0x028 (0x3fb999999999999a)
+    obj->y_accl = 0.1;                 // 0x030
+    obj->z_accl = 0.1;                 // 0x038
+    obj->x_velocity = 0.1;             // 0x040
+    obj->y_velocity = 0.1;             // 0x048
+    obj->z_velocity = 0.1;             // 0x050
+
     obj->attackable_distance = 1000;   // 0x2E8
     obj->vulnerable_distance = 1000;   // 0x2EC
+    obj->_unknown29 = 1000;            // 0x2F0
     obj->clone = -1;                   // 0x2F4
-    obj->under_attack_distance = 1000; // 0x2F8
+    obj->weapon_throw_injury = -1;     // 0x2F8
 
     obj->hp = 500;                     // 0x2FC
     obj->dark_hp = 500;                // 0x300
@@ -31,8 +39,10 @@ void object_init(object_t* obj)
 
     obj->weapon_hp = 1000;             // 0x31C
     obj->uid = -1;                     // 0x324
-    obj->_unknown34[0] = static_cast<uint32_t>(-1); // 0x328
-    obj->owner = -1;                   // 0x354
+    obj->fusion_state = -1;            // 0x328
+    obj->fusion_partner = -1;          // 0x32C
+    obj->transformed_to_id = -1;       // 0x33C
+    obj->owner = 99;                   // 0x354
     obj->enemy = -1;                   // 0x360
 
     obj->chase_target = -1;            // 0x3F8
@@ -1947,7 +1957,7 @@ bool is_broadphase_overlap(const global_t* world, uint32_t attacker_id, uint32_t
 
 // 1:1 Lift of 0x00419380: Per-frame frame_id4/arest reset, pairwise vrest decrement & collision dispatch
 // VERIFIED: LF2 0x00419380
-void world_step_collisions(global_t* world, uint32_t mode)
+void world_step_collisions(global_t* world, uint32_t mode, int32_t unlock_chars)
 {
     if (!world) return;
 
@@ -1997,7 +2007,7 @@ void world_step_collisions(global_t* world, uint32_t mode)
         }
     }
 
-    world_process_firzen_fusion(world, 0);
+    world_process_firzen_fusion(world, unlock_chars);
 }
 
 // 1:1 Lift of 0x004196F0: Physics velocity/impulse averaging pass across active objects
@@ -2250,7 +2260,7 @@ void slot_dispatch_inputs_and_ai(global_t* world, int32_t clear_mode,
         if (!obj || !obj->file) continue;
 
         if (obj->file->type == TYPE_CHARACTER) {
-            ai_tick(world, i, ai_p);
+            ai_control_object(world, static_cast<int32_t>(i), ai_p);
         } else if (obj->frame_id1 < MAX_FRAMES && obj->file->frames[obj->frame_id1].hit_Fa > 0) {
             object_process_hit_fa(world, static_cast<int32_t>(i));
         }

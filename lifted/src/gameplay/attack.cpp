@@ -1102,7 +1102,7 @@ void global_t::does_attack_success(uint32_t attacker_id, uint32_t injured_id, ui
                 if (itr->effect == EFFECT_FIRE_JULIAN && (i_frame3->state == 18 || i_frame3->state == 19)) {
                     break;
                 }
-                if (itr->effect == EFFECT_FREEZE && (i_frame_id1 >= 200 && i_frame_id1 <= 203)) {
+                if (itr->effect == EFFECT_FREEZE && (i_frame_id1 >= 200 && i_frame_id1 < 203)) {
                     break;
                 }
                 if (itr->effect == EFFECT_FIRE && a_frame3->state == 19 && i_frame3->state == 18) {

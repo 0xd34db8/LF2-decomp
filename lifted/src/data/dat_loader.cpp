@@ -119,7 +119,7 @@ void dat_loader_t::init_file(file_t* file, uint32_t id, uint32_t type) {
     std::strncpy(file->name, "none", sizeof(file->name) - 1);
 
     for (size_t i = 0; i < MAX_FRAMES; ++i) {
-        file->frames[i].wait = 1;
+        file->frames[i].wait = 0;
         file->frames[i].next = 0;
         file->frames[i].state = 0;
         file->frames[i].itrs = nullptr;
@@ -424,7 +424,6 @@ bool dat_loader_t::parse_content(file_t* file, const std::string& content, uint3
                             else if (token == "dvz:") stream >> frame.wpoint.dvz;
                         }
                     } else if (token == "cpoint:") {
-                        frame.cpoint.throwvx = -0x21524111;
                         while (stream >> token && token != "cpoint_end:") {
                             if (token == "kind:") stream >> frame.cpoint.kind;
                             else if (token == "x:") stream >> frame.cpoint.x;

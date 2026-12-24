@@ -25,6 +25,31 @@ void reset_spawn_hero_bag()
     s_hero_bag_cursor = -1;
 }
 
+void set_spawn_hero_bag(const int32_t bag[10], int32_t cursor)
+{
+    if (bag != nullptr) {
+        for (size_t i = 0; i < 10; ++i) {
+            s_hero_bag[i] = bag[i];
+        }
+    }
+    s_hero_bag_cursor = cursor;
+}
+
+void set_spawn_hero_bag_cursor(int32_t cursor)
+{
+    s_hero_bag_cursor = cursor;
+}
+
+void get_spawn_hero_bag(int32_t out_bag[10], int32_t& out_cursor)
+{
+    if (out_bag != nullptr) {
+        for (size_t i = 0; i < 10; ++i) {
+            out_bag[i] = s_hero_bag[i];
+        }
+    }
+    out_cursor = s_hero_bag_cursor;
+}
+
 // VERIFIED: LF2 0x00437400
 int32_t spawn_unit(global_t* world, stage_unit_spawn_state_t& entry, int32_t instance_idx,
                    const stage_spawn_env_t& env)
@@ -144,7 +169,7 @@ int32_t spawn_unit(global_t* world, stage_unit_spawn_state_t& entry, int32_t ins
         obj->team = 5;
         obj->y = entry.spawn_y;
         obj->y_position = static_cast<double>(obj->y);
-        obj->z_velocity = 0.0;
+        obj->y_velocity = 0.0;
     } else {
         obj->blink_time = 0;
         obj->team = 0;
@@ -294,6 +319,9 @@ const stage_definition_t* stage_manager_t::get_stage(uint32_t stage_id) const
 
 void stage_manager_t::start_stage(uint32_t stage_id, global_t* world)
 {
+    m_battle_status_active = false;
+    m_battle_phase_idx = -1;
+    m_phase_entries.clear();
     m_current_stage_id = stage_id;
     m_current_phase = 0;
     m_cleared = false;
@@ -308,6 +336,223 @@ void stage_manager_t::start_stage(uint32_t stage_id, global_t* world)
         get_bgm_manager().play(stage->phases[0].music);
     }
     m_phase_spawned = true;
+}
+
+void stage_manager_t::prepare_battle_status(uint32_t stage_id, int32_t difficulty,
+                                            int32_t bg_width, int32_t bg_zmin, int32_t bg_zmax)
+{
+    m_battle_status_active = true;
+    m_current_stage_id = stage_id;
+    m_current_phase = 0;
+    m_battle_phase_idx = -1;
+    m_survival_wave_idx = -1;
+    m_phase_cleared_flag = 1;
+    m_boss_alive_flag = 0;
+    m_cleared = false;
+    m_failed = false;
+    m_phase_spawned = false;
+    m_difficulty = difficulty;
+    m_bg_width = bg_width;
+    m_bg_zmin = bg_zmin;
+    m_bg_zmax = bg_zmax;
+    m_phase_entries.clear();
+}
+
+// 1:1 Lift of 0x00437860: battle_status phase progression, ratio scaling & 2-pass respawn
+void stage_manager_t::step_battle_status(global_t* world,
+                                         int32_t& inout_camera_bound,
+                                         int32_t& inout_player_x_bound,
+                                         int32_t& inout_banner_timer,
+                                         bool& inout_go_indicator,
+                                         int32_t& inout_clear_state,
+                                         int32_t& inout_curtain_step)
+{
+    (void)inout_clear_state;
+    (void)inout_curtain_step;
+    if (!world) return;
+
+    uint8_t slot_reserved[MAX_OBJECTS]{};
+
+    if (m_battle_phase_idx == -1 && (m_current_stage_id % 10) == 0) {
+        set_spawn_hero_bag_cursor(-1);
+    }
+
+    const stage_definition_t* stg = get_stage(m_current_stage_id);
+    if (!stg || stg->phases.empty()) return;
+
+    const int32_t last_phase = static_cast<int32_t>(stg->phases.size()) - 1;
+    const bool has_goto = (m_battle_phase_idx >= 0 &&
+                           m_battle_phase_idx <= last_phase &&
+                           stg->phases[static_cast<size_t>(m_battle_phase_idx)].when_clear_goto_phase != -1);
+    const bool has_more = (m_battle_phase_idx < last_phase) || has_goto;
+
+    if (has_more && (m_battle_phase_idx == -1 || m_phase_cleared_flag == 1)) {
+        m_phase_cleared_flag = 0;
+        m_boss_alive_flag = 0;
+        inout_go_indicator = false;
+
+        int32_t player_weight = 0;
+        for (int32_t i = 0; i < 20; ++i) {
+            if (world->is_object_exists[i] != 0 && world->objects[i] && world->objects[i]->file &&
+                world->objects[i]->file->type == TYPE_CHARACTER) {
+                const uint32_t fid = world->objects[i]->file->id;
+                player_weight += 1;
+                if (fid == FIRZEN_DAT) {
+                    player_weight += 1;
+                }
+                if (fid == JULIAN_DAT) {
+                    player_weight += 2;
+                }
+            }
+        }
+        if (m_difficulty == -1) {
+            player_weight = static_cast<int32_t>(static_cast<double>(player_weight) * 1.5 + 1.0);
+        }
+
+        m_survival_wave_idx += 1;
+
+        if (m_battle_phase_idx < 0 || !has_goto) {
+            m_battle_phase_idx += 1;
+        } else {
+            m_battle_phase_idx = stg->phases[static_cast<size_t>(m_battle_phase_idx)].when_clear_goto_phase;
+        }
+
+        if (m_battle_phase_idx < 0 || m_battle_phase_idx > last_phase) {
+            return;
+        }
+        m_current_phase = static_cast<uint32_t>(m_battle_phase_idx);
+
+        const stage_phase_t& ph = stg->phases[static_cast<size_t>(m_battle_phase_idx)];
+        if (!ph.music.empty()) {
+            get_bgm_manager().play(ph.music);
+        }
+        inout_camera_bound = ph.bound - 794;
+        inout_player_x_bound = ph.bound;
+
+        if ((m_current_stage_id / 10) == 5) {
+            for (int32_t i = 0; i < 20; ++i) {
+                object_t* pl = world->objects[i];
+                if (pl && pl->hp < 1) {
+                    if (pl->dark_hp < 5) pl->dark_hp = 5;
+                    pl->hp = 5;
+                    pl->mp = 500;
+                    pl->x = 100;
+                    pl->x_position = 100.0;
+                }
+            }
+        }
+
+        m_phase_entries.clear();
+        m_phase_entries.reserve(ph.enemies.size());
+        stage_spawn_env_t env{};
+        env.difficulty = m_difficulty;
+        env.bg_width = ph.bound;
+        env.bg_zmin = m_bg_zmin;
+        env.bg_zmax = m_bg_zmax;
+        env.slot_reserved = slot_reserved;
+
+        for (const auto& enemy : ph.enemies) {
+            stage_runtime_entry_t re{};
+            re.state.spawned_count = 0;
+            for (int k = 0; k < 40; ++k) {
+                re.state.spawned_slots[k] = -1;
+            }
+            re.state.id = static_cast<int32_t>(enemy.id);
+            re.state.spawn_x = enemy.spawn_x;
+            re.state.hp = enemy.hp;
+            re.state.reserve = enemy.reserve;
+            re.state.join_hp = enemy.join;
+            re.state.join_reserve = enemy.join_reserve;
+            re.state.act = enemy.act;
+            re.state.spawn_y = enemy.spawn_y;
+            re.role = enemy.role;
+            re.ratio = enemy.ratio;
+            re.times = enemy.times;
+
+            if (enemy.ratio <= 0.0) {
+                re.total_to_spawn = static_cast<int32_t>(enemy.times);
+                re.concurrent_cap = 1;
+            } else {
+                const double scaled = static_cast<double>(player_weight) * enemy.ratio;
+                re.total_to_spawn = static_cast<int32_t>(scaled * static_cast<double>(enemy.times));
+                re.concurrent_cap = std::min<int32_t>(40, static_cast<int32_t>(scaled));
+            }
+
+            for (int32_t inst = 0; inst < re.concurrent_cap; ++inst) {
+                spawn_unit(world, re.state, inst, env);
+            }
+            m_phase_entries.push_back(re);
+        }
+        m_phase_spawned = true;
+    }
+
+    m_phase_cleared_flag = 1;
+    m_boss_alive_flag = 0;
+
+    if (m_battle_phase_idx >= 0 && m_battle_phase_idx <= last_phase) {
+        const stage_phase_t& ph = stg->phases[static_cast<size_t>(m_battle_phase_idx)];
+
+        for (const auto& re : m_phase_entries) {
+            if (re.role > 1) {
+                for (int32_t inst = 0; inst < re.concurrent_cap; ++inst) {
+                    const int32_t sl = re.state.spawned_slots[inst];
+                    if (sl >= 0 && sl < static_cast<int32_t>(MAX_OBJECTS)) {
+                        slot_reserved[sl] = 1;
+                        if (world->is_object_exists[sl] == 1 && world->objects[sl] &&
+                            world->objects[sl]->team == 5 && world->objects[sl]->file &&
+                            world->objects[sl]->file->type == TYPE_CHARACTER) {
+                            m_boss_alive_flag = 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        stage_spawn_env_t env{};
+        env.difficulty = m_difficulty;
+        env.bg_width = ph.bound;
+        env.bg_zmin = m_bg_zmin;
+        env.bg_zmax = m_bg_zmax;
+        env.slot_reserved = slot_reserved;
+
+        for (int pass = 0; pass < 2; ++pass) {
+            for (auto& re : m_phase_entries) {
+                for (int32_t inst = 0; inst < re.concurrent_cap; ++inst) {
+                    const int32_t sl = re.state.spawned_slots[inst];
+                    if (sl >= 0 && sl < static_cast<int32_t>(MAX_OBJECTS) &&
+                        world->is_object_exists[sl] == 0) {
+                        if (pass == 0) {
+                            if (re.role == 1) {
+                                if (m_boss_alive_flag == 0 || re.total_to_spawn <= re.state.spawned_count) {
+                                    re.state.spawned_slots[inst] = -1;
+                                    re.state.spawned_count = re.total_to_spawn;
+                                }
+                            } else if (re.total_to_spawn <= re.state.spawned_count) {
+                                re.state.spawned_slots[inst] = -1;
+                                re.state.spawned_count = re.total_to_spawn;
+                            }
+                        } else if (re.state.spawned_count < re.total_to_spawn) {
+                            spawn_unit(world, re.state, inst, env);
+                            m_phase_cleared_flag = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (uint32_t i = 20; i < MAX_OBJECTS; ++i) {
+        if (world->is_object_exists[i] != 0 && world->objects[i] &&
+            world->objects[i]->file && world->objects[i]->file->type == TYPE_CHARACTER &&
+            world->objects[i]->team == 5) {
+            m_phase_cleared_flag = 0;
+            break;
+        }
+    }
+
+    if (inout_banner_timer > 0 && inout_banner_timer < 100) {
+        inout_banner_timer--;
+    }
 }
 
 const stage_phase_t* stage_manager_t::get_current_phase() const
