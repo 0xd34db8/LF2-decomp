@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstring>
 #include <memory>
+#include <new>
 #include "core/global.h"
 #include "gameplay/entity.h"
 #include "app/app.h"
@@ -650,11 +651,27 @@ void test_master_battle_frame_loop()
     std::cout << "    Master Battle Frame Loop F-keys, opoint, shards, team orders & split verified!" << std::endl;
 }
 
+void test_app_ctor_poisoned_memory()
+{
+    std::cout << "[+] Testing app_t construction in poisoned (0xCD) memory..." << std::endl;
+    void* raw = ::operator new(sizeof(app_t), std::align_val_t{alignof(app_t)});
+    std::memset(raw, 0xCD, sizeof(app_t));
+    app_t* app = new (raw) app_t();
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        assert(app->get_world().objects[i] == nullptr);
+    }
+    app->reset_input();
+    app->~app_t();
+    ::operator delete(raw, std::align_val_t{alignof(app_t)});
+    std::cout << "    app_t constructor and reset_input() safe on non-zero memory!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
     std::cout << "=== Little Fighter 2 Combat Engine & Action Dispatcher Tests ===" << std::endl;
+    test_app_ctor_poisoned_memory();
     test_attack_damage_and_flinch();
     test_knockdown_fall_state();
     test_projectile_spawning();

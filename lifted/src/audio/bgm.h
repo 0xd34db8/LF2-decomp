@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <SDL.h>
@@ -42,20 +43,20 @@ public:
     void pause();
     void set_paused(bool paused);
     void resume();
-    bool is_paused() const { return m_paused; }
-    size_t get_pcm_cursor() const { return m_pcm_cursor; }
-    bool has_decoded_pcm() const { return !m_decoded_pcm.empty(); }
+    bool is_paused() const;
+    size_t get_pcm_cursor() const;
+    bool has_decoded_pcm() const;
 
     // Volume & Configuration matching 0x00401F30
     void set_volume(int32_t vol); // 0..100
-    int32_t get_volume() const { return m_volume; }
+    int32_t get_volume() const;
     void set_enabled(bool enabled);
-    bool is_enabled() const { return m_enabled; }
+    bool is_enabled() const;
 
     // Looping matching 0x00401E90
-    void set_looping(bool loop) { m_looping = loop; }
-    bool is_looping() const { return m_looping; }
-    bool is_playing() const { return m_playing; }
+    void set_looping(bool loop);
+    bool is_looping() const;
+    bool is_playing() const;
 
     // Track state queries
     int32_t get_current_track_id() const { return m_track_id; }
@@ -98,6 +99,7 @@ private:
     std::string m_track_title = "Random";
     std::string m_hud_text = "Music: Random";
 
+    mutable std::mutex m_pcm_mutex;
     std::vector<uint8_t> m_decoded_pcm;
     size_t m_pcm_cursor = 0;
 };

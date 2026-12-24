@@ -112,9 +112,10 @@ bool app_control_config_t::load_from_file(const std::string& path) {
             while (len > 0 && (buf[len - 1] == '\r' || buf[len - 1] == '\n')) {
                 buf[--len] = '\0';
             }
-            if (len > 0) {
-                std::strncpy(dest, buf, max_len - 1);
-                dest[max_len - 1] = '\0';
+            if (len > 0 && max_len > 0) {
+                const size_t copy_len = (len < max_len - 1) ? len : (max_len - 1);
+                std::memcpy(dest, buf, copy_len);
+                dest[copy_len] = '\0';
             }
         }
     };
@@ -206,11 +207,11 @@ app_t::app_t()
 {
     m_control_cfg.init_defaults();
     init_default_arena_bg();
-    reset_input();
     std::memset(m_prev_key_states, 0x75, sizeof(m_prev_key_states));
     std::memset(&m_world, 0, sizeof(m_world));
     std::memset(m_fighters, 0, sizeof(m_fighters));
     std::memset(m_loaded_files, 0, sizeof(m_loaded_files));
+    reset_input();
 
     for (int i = 0; i < 8; ++i) {
         m_slots[i].joined = false;
@@ -542,8 +543,8 @@ void app_t::shutdown() {
     m_graphics.clear_textures();
     m_graphics.set_sdl_renderer(nullptr);
     joystick_shutdown();
-    get_bgm_manager().cleanup();
     get_audio_system().cleanup();
+    get_bgm_manager().cleanup();
 
     if (m_renderer) {
         SDL_DestroyRenderer(m_renderer);
