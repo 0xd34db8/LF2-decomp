@@ -589,7 +589,7 @@ private:
     void dispatch_replay_fkey_flags(const replay_frame_10_t& rec, replay_frame_10_t& rec_out);
 
     // Game world container
-    global_t        m_world;
+    global_t        m_world{};
 
     // Graphics abstraction, Camera & Parallax Background pipeline
     renderer_t      m_graphics;
@@ -598,8 +598,8 @@ private:
     bool            m_stage_loaded{false};
 
     // Battle objects and loaded character files
-    object_t        m_fighters[MAX_OBJECTS];
-    file_t*         m_loaded_files[MAX_FILES];
+    object_t        m_fighters[MAX_OBJECTS]{};
+    file_t*         m_loaded_files[MAX_FILES]{};
     uint32_t        m_num_fighters{0};
     data_txt_t      m_manifest;
     bool            m_manifest_loaded{false};

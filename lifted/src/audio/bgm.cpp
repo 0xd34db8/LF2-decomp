@@ -76,8 +76,11 @@ bool bgm_manager_t::init()
 {
     if (m_initialized) return true;
 
-    m_current_track_path.clear();
-    m_paused = false;
+    {
+        std::lock_guard<std::mutex> lock(m_pcm_mutex);
+        m_current_track_path.clear();
+        m_paused = false;
+    }
 
 #ifdef _WIN32
     HRESULT hr = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
@@ -93,9 +96,14 @@ bool bgm_manager_t::init()
 // VERIFIED: LF2 0x00401d30
 void bgm_manager_t::cleanup()
 {
-    stop();
-    m_decoded_pcm.clear();
-    m_pcm_cursor = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_pcm_mutex);
+        m_playing = false;
+        m_paused = false;
+        m_pcm_cursor = 0;
+        m_current_track_path.clear();
+        m_decoded_pcm.clear();
+    }
 
 #ifdef _WIN32
     if (m_initialized) {
@@ -150,6 +158,7 @@ bool bgm_manager_t::load(const std::string& filepath)
     }
 
     if (filepath.empty()) {
+        std::lock_guard<std::mutex> lock(m_pcm_mutex);
         m_current_track_path.clear();
         m_decoded_pcm.clear();
         m_pcm_cursor = 0;
@@ -161,13 +170,19 @@ bool bgm_manager_t::load(const std::string& filepath)
         if (c == '\\') c = '/';
     }
 
-    m_current_track_path = norm;
-    m_pcm_cursor = 0;
-    m_playing = false;
-    m_paused = false;
+    {
+        std::lock_guard<std::mutex> lock(m_pcm_mutex);
+        m_current_track_path = norm;
+        m_pcm_cursor = 0;
+        m_playing = false;
+        m_paused = false;
+    }
 
     std::vector<uint8_t> new_pcm;
-    if (!decode_file_to_pcm(norm, new_pcm)) {
+    const bool decoded = decode_file_to_pcm(norm, new_pcm);
+
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    if (!decoded) {
         m_decoded_pcm.clear();
         return false;
     }
@@ -271,7 +286,7 @@ bool bgm_manager_t::play(const std::string& filepath)
         if (!init()) return false;
     }
 
-    if (!m_enabled || filepath.empty()) {
+    if (filepath.empty()) {
         return false;
     }
 
@@ -280,11 +295,17 @@ bool bgm_manager_t::play(const std::string& filepath)
         if (c == '\\') c = '/';
     }
 
-    // Authentic LF2 Cache Check (0x00402020):
-    // If the requested track matches the currently playing track and buffer exists,
-    // do not restart playback; continue uninterrupted.
-    if (m_playing && m_current_track_path == norm && !m_decoded_pcm.empty()) {
-        return true;
+    {
+        std::lock_guard<std::mutex> lock(m_pcm_mutex);
+        if (!m_enabled) {
+            return false;
+        }
+        // Authentic LF2 Cache Check (0x00402020):
+        // If the requested track matches the currently playing track and buffer exists,
+        // do not restart playback; continue uninterrupted.
+        if (m_playing && m_current_track_path == norm && !m_decoded_pcm.empty()) {
+            return true;
+        }
     }
 
     std::vector<uint8_t> new_pcm;
@@ -295,6 +316,10 @@ bool bgm_manager_t::play(const std::string& filepath)
         std::memset(new_pcm.data(), 0, new_pcm.size());
     }
 
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    if (!m_enabled) {
+        return false;
+    }
     m_decoded_pcm = std::move(new_pcm);
     m_pcm_cursor = 0;
     m_current_track_path = norm;
@@ -309,7 +334,6 @@ bool bgm_manager_t::play_track(int32_t track_id)
 {
     if (track_id == BGM_TRACK_OFF) {
         set_enabled(false);
-        stop();
         m_track_id = BGM_TRACK_OFF;
         m_track_title = "OFF";
         m_hud_text = "Music: OFF";
@@ -320,7 +344,7 @@ bool bgm_manager_t::play_track(int32_t track_id)
     m_track_title = get_track_name(track_id);
     m_hud_text = "Music: " + m_track_title;
 
-    if (!m_enabled) {
+    if (!is_enabled()) {
         return false;
     }
 
@@ -346,6 +370,7 @@ bool bgm_manager_t::play_staged()
 // VERIFIED: LF2 0x00402000
 void bgm_manager_t::stop()
 {
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
     m_playing = false;
     m_paused = false;
     m_pcm_cursor = 0;
@@ -356,6 +381,7 @@ void bgm_manager_t::stop()
 void bgm_manager_t::pause()
 {
     // Authentic 0x00402100: pause and rewind to origin, clearing active track cache
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
     m_playing = false;
     m_paused = false;
     m_pcm_cursor = 0;
@@ -364,36 +390,94 @@ void bgm_manager_t::pause()
 
 void bgm_manager_t::set_paused(bool paused)
 {
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
     if (paused) {
         if (m_playing) {
             m_playing = false;
             m_paused = true;
         }
     } else {
-        resume();
+        if (m_paused && m_enabled && !m_decoded_pcm.empty()) {
+            m_playing = true;
+            m_paused = false;
+        }
     }
 }
 
 void bgm_manager_t::resume()
 {
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
     if (m_paused && m_enabled && !m_decoded_pcm.empty()) {
         m_playing = true;
         m_paused = false;
     }
 }
 
+bool bgm_manager_t::is_paused() const
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    return m_paused;
+}
+
+size_t bgm_manager_t::get_pcm_cursor() const
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    return m_pcm_cursor;
+}
+
+bool bgm_manager_t::has_decoded_pcm() const
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    return !m_decoded_pcm.empty();
+}
+
 // VERIFIED: LF2 0x00401f30
 void bgm_manager_t::set_volume(int32_t vol)
 {
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
     m_volume = std::clamp(vol, 0, 100);
+}
+
+int32_t bgm_manager_t::get_volume() const
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    return m_volume;
 }
 
 void bgm_manager_t::set_enabled(bool enabled)
 {
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
     m_enabled = enabled;
     if (!m_enabled) {
-        stop();
+        m_playing = false;
+        m_paused = false;
+        m_pcm_cursor = 0;
+        m_current_track_path.clear();
     }
+}
+
+bool bgm_manager_t::is_enabled() const
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    return m_enabled;
+}
+
+void bgm_manager_t::set_looping(bool loop)
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    m_looping = loop;
+}
+
+bool bgm_manager_t::is_looping() const
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    return m_looping;
+}
+
+bool bgm_manager_t::is_playing() const
+{
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
+    return m_playing;
 }
 
 // VERIFIED: LF2 0x00402130
@@ -443,11 +527,10 @@ void bgm_manager_t::menu_input(int32_t toggle_mode, int32_t left, int32_t right)
 
 update_status:
     if (m_track_id != BGM_TRACK_OFF) {
-        m_enabled = true;
+        set_enabled(true);
     } else {
         m_track_title = "OFF";
-        m_enabled = false;
-        pause();
+        set_enabled(false);
     }
 
     m_hud_text = "Music: " + m_track_title;
@@ -486,6 +569,7 @@ void bgm_manager_t::on_boss_defeated()
 // VERIFIED: LF2 0x00401e90
 void bgm_manager_t::mix_audio(uint8_t* stream, int32_t len, SDL_AudioFormat format)
 {
+    std::lock_guard<std::mutex> lock(m_pcm_mutex);
     if (!m_playing || !m_enabled || m_decoded_pcm.empty() || len <= 0) {
         return;
     }

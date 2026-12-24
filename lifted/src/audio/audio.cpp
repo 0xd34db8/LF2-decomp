@@ -182,12 +182,25 @@ bool audio_system_t::load_sound(uint32_t sound_id, const std::string& filepath)
 
     SDL_FreeWAV(wav_buffer);
 
-    // If sound_id already exists, replace it
+    // If sound_id already exists, deactivate referencing channels and replace safely
+    if (m_device_id != 0) {
+        SDL_LockAudioDevice(m_device_id);
+    }
+    for (uint32_t i = 0; i < MAX_CHANNELS; ++i) {
+        if (m_channels[i].active && m_channels[i].sound_id == sound_id) {
+            m_channels[i].active = false;
+            m_channels[i].pos = nullptr;
+            m_channels[i].remaining = 0;
+        }
+    }
     auto it = m_samples.find(sound_id);
     if (it != m_samples.end()) {
         delete[] it->second.buffer;
     }
     m_samples[sound_id] = sample;
+    if (m_device_id != 0) {
+        SDL_UnlockAudioDevice(m_device_id);
+    }
     return true;
 }
 
@@ -234,11 +247,24 @@ bool audio_system_t::load_sound_from_memory(uint32_t sound_id, const uint8_t* da
 
     SDL_FreeWAV(wav_buffer);
 
+    if (m_device_id != 0) {
+        SDL_LockAudioDevice(m_device_id);
+    }
+    for (uint32_t i = 0; i < MAX_CHANNELS; ++i) {
+        if (m_channels[i].active && m_channels[i].sound_id == sound_id) {
+            m_channels[i].active = false;
+            m_channels[i].pos = nullptr;
+            m_channels[i].remaining = 0;
+        }
+    }
     auto it = m_samples.find(sound_id);
     if (it != m_samples.end()) {
         delete[] it->second.buffer;
     }
     m_samples[sound_id] = sample;
+    if (m_device_id != 0) {
+        SDL_UnlockAudioDevice(m_device_id);
+    }
     return true;
 }
 
@@ -525,6 +551,9 @@ void audio_system_t::audio_callback(uint8_t* stream, int len)
 
 audio_system_t& get_audio_system()
 {
+    // Ensure BGM singleton is constructed before audio_system_t so ~audio_system_t()
+    // closes the SDL audio callback thread before bgm_manager_t is destroyed.
+    (void)get_bgm_manager();
     static audio_system_t instance;
     return instance;
 }
