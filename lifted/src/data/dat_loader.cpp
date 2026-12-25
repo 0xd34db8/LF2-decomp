@@ -32,6 +32,34 @@ void accumulate_token_crc(std::string_view tok, int32_t* inout_crc) {
     }
 }
 
+void parse_weapon_strength_list(std::istringstream& stream, file_t* file) {
+    std::string token;
+    int current_entry_idx = 0;
+    while (stream >> token && token != "<weapon_strength_list_end>") {
+        if (!token.empty() && token[0] == '#') {
+            std::string dummy;
+            std::getline(stream, dummy);
+            continue;
+        }
+        if (token == "entry:") {
+            std::string entry_name;
+            stream >> current_entry_idx >> entry_name;
+        } else if (current_entry_idx >= 1 && current_entry_idx <= 4) {
+            itr_t& w_itr = file->attacking_itrs[current_entry_idx];
+            if (token == "dvx:") stream >> w_itr.dvx;
+            else if (token == "dvy:") stream >> w_itr.dvy;
+            else if (token == "fall:") stream >> w_itr.fall;
+            else if (token == "arest:") stream >> w_itr.arest;
+            else if (token == "vrest:") stream >> w_itr.vrest;
+            else if (token == "respond:") stream >> w_itr.respond;
+            else if (token == "effect:") stream >> w_itr.effect;
+            else if (token == "bdefend:") stream >> w_itr.bdefend;
+            else if (token == "injury:") stream >> w_itr.injury;
+            else if (token == "zwidth:") stream >> w_itr.zwidth;
+        }
+    }
+}
+
 } // namespace
 
 // VERIFIED: LF2 0x0040d940
@@ -317,31 +345,11 @@ bool dat_loader_t::parse_content(file_t* file, const std::string& content, uint3
                             ? static_cast<uint32_t>(file->weapon_broken_sound_id) : 0u;
                     }
                 } else if (token == "<weapon_strength_list>") {
-                    int current_entry_idx = 0;
-                    while (stream >> token && token != "<weapon_strength_list_end>") {
-                        if (!token.empty() && token[0] == '#') {
-                            std::string dummy;
-                            std::getline(stream, dummy);
-                            continue;
-                        }
-                        if (token == "entry:") {
-                            std::string entry_name;
-                            stream >> current_entry_idx >> entry_name;
-                        } else if (current_entry_idx >= 1 && current_entry_idx <= 4) {
-                            itr_t& w_itr = file->attacking_itrs[current_entry_idx];
-                            if (token == "dvx:") stream >> w_itr.dvx;
-                            else if (token == "dvy:") stream >> w_itr.dvy;
-                            else if (token == "fall:") stream >> w_itr.fall;
-                            else if (token == "arest:") stream >> w_itr.arest;
-                            else if (token == "vrest:") stream >> w_itr.vrest;
-                            else if (token == "respond:") stream >> w_itr.respond;
-                            else if (token == "effect:") stream >> w_itr.effect;
-                            else if (token == "bdefend:") stream >> w_itr.bdefend;
-                            else if (token == "injury:") stream >> w_itr.injury;
-                        }
-                    }
+                    parse_weapon_strength_list(stream, file);
                 }
             }
+        } else if (token == "<weapon_strength_list>") {
+            parse_weapon_strength_list(stream, file);
         } else if (token == "<frame>") {
             int frame_id = -1;
             std::string frame_name;

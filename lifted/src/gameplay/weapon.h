@@ -6,7 +6,7 @@
 namespace lf2 {
 
 // 1:1 Lift of 0x00417F80: World-wide carried weapon sync, Milk/Beer drinking, fall/caught drop, throw & kind==3 drop
-void world_process_weapons(global_t* world);
+void world_process_weapons(global_t* world, int32_t z_min = -1, int32_t z_max = -1);
 
 // 1:1 Lift of 0x0041BC90: Clears stale holder->weapon_type if held weapon slot is invalid or mismatched
 void world_validate_weapon_holders(global_t* world);

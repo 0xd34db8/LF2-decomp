@@ -173,12 +173,11 @@ battle_hud_result_t render_battle_mode_hud(renderer_t* renderer,
                                 int32_t hp_val = 500;
                                 if (team_base == 0 && tpl->type == TYPE_CHARACTER) {
                                     obj->pic_no_gain = (want_id == 0x25) ? 0x72 : 0x8c;
-                                    goto assign_troop_hp;
-                                } else if (want_id == 0x24) {
+                                }
+                                if (want_id == 0x24) {
                                     hp_val = 0xfa;
                                 } else {
                                     if (want_id == 0x25 || want_id == 0x23 || want_id == 0x20) {
-assign_troop_hp:
                                         hp_val = 200;
                                     }
                                     if (want_id == 0x27 || want_id == 0x21) hp_val = 0x96;
@@ -203,7 +202,7 @@ assign_troop_hp:
                                     obj->player_index = team_idx + 1;
                                     obj->y = -300;
                                     obj->y_position = static_cast<double>(obj->y);
-                                    obj->z_velocity = 0.0;
+                                    obj->y_velocity = 0.0;
                                 } else {
                                     obj->blink_time = 0;
                                     obj->team = 0;
