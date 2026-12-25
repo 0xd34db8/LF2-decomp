@@ -1053,6 +1053,128 @@ void test_slot_dispatch_inputs_and_ai_parity()
     std::cout << "    0x00419a60 keyboard, joystick, replay pack, clear_mode & world dispatch verified!" << std::endl;
 }
 
+void test_lfr_parity_entity_regressions()
+{
+    std::cout << "[+] Testing full-length LFR parity entity regressions (hit_Fa & fusion DJA)..." << std::endl;
+    global_t world{};
+    file_t john_file{}, dennis_file{}, jball_file{}, jan_chase_file{}, firzen_chasef_file{}, firzen_chasei_file{}, bat_chase_file{}, jan_chaseh_file{};
+    john_file.id = JOHN_DAT; john_file.type = TYPE_CHARACTER;
+    dennis_file.id = DENNIS_DAT; dennis_file.type = TYPE_CHARACTER;
+    jball_file.id = JULIAN_BALL_DAT; jball_file.type = TYPE_ATTACK;
+    jan_chase_file.id = JAN_CHASE_DAT; jan_chase_file.type = TYPE_ATTACK;
+    firzen_chasef_file.id = FIRZEN_CHASEF_DAT; firzen_chasef_file.type = TYPE_ATTACK;
+    firzen_chasei_file.id = FIRZEN_CHASEI_DAT; firzen_chasei_file.type = TYPE_ATTACK;
+    bat_chase_file.id = BAT_CHASE_DAT; bat_chase_file.type = TYPE_ATTACK;
+    jan_chaseh_file.id = JAN_CHASEH_DAT; jan_chaseh_file.type = TYPE_ATTACK;
+
+    world.files[0] = &john_file;
+    world.files[1] = &dennis_file;
+    world.files[2] = &jball_file;
+    world.files[3] = &jan_chase_file;
+    world.files[4] = &firzen_chasef_file;
+    world.files[5] = &firzen_chasei_file;
+    world.files[6] = &bat_chase_file;
+    world.files[7] = &jan_chaseh_file;
+
+    object_t ally, enemy, spawner;
+    object_init(&ally); ally.file = &john_file; ally.team = 1; ally.hp = 500;
+    object_init(&enemy); enemy.file = &dennis_file; enemy.team = 2; enemy.hp = 500;
+    world.objects[0] = &ally;  world.is_object_exists[0] = 1;
+    world.objects[1] = &enemy; world.is_object_exists[1] = 1;
+
+    // 1. hit_Fa == 13: y_velocity == 0.1 and double position copied verbatim
+    jball_file.frames[2].hit_Fa = 13;
+    object_init(&spawner);
+    spawner.file = &jball_file; spawner.frame_id1 = 2; spawner.team = 1;
+    spawner.x = 100; spawner.y = -20; spawner.z = 200;
+    spawner.x_position = 100.75; spawner.y_position = -20.5; spawner.z_position = 200.25;
+    world.objects[50] = &spawner; world.is_object_exists[50] = 1;
+    object_process_hit_fa(&world, 50);
+    assert(world.is_object_exists[51] == 1);
+    assert(world.objects[51]->y_velocity == 0.1);
+    assert(world.objects[51]->x_position == 100.75);
+    assert(world.objects[51]->y_position == -20.5);
+    assert(world.objects[51]->z_position == 200.25);
+    world.is_object_exists[51] = 0;
+
+    // 2. hit_Fa == 8 copies double positions
+    bat_chase_file.frames[2].hit_Fa = 8;
+    object_init(&spawner);
+    spawner.file = &bat_chase_file; spawner.frame_id1 = 2; spawner.team = 1;
+    spawner.x_position = 150.25; spawner.y_position = -30.75; spawner.z_position = 210.5;
+    world.objects[50] = &spawner; world.is_object_exists[50] = 1;
+    object_process_hit_fa(&world, 50);
+    assert(world.is_object_exists[51] == 1);
+    assert(world.objects[51]->x_position == 150.25);
+    assert(world.objects[51]->y_position == -30.75);
+    assert(world.objects[51]->z_position == 210.5);
+    for (int i = 51; i < 60; ++i) world.is_object_exists[i] = 0;
+
+    // 3. hit_Fa == 5 copies double positions
+    jan_chaseh_file.frames[1].hit_Fa = 5;
+    object_init(&spawner);
+    spawner.file = &jan_chaseh_file; spawner.frame_id1 = 1; spawner.team = 1;
+    spawner.x_position = 222.5; spawner.y_position = -40.25; spawner.z_position = 220.75;
+    world.objects[50] = &spawner; world.is_object_exists[50] = 1;
+    object_process_hit_fa(&world, 50);
+    assert(world.is_object_exists[51] == 1);
+    assert(world.objects[51]->x_position == 222.5);
+    assert(world.objects[51]->y_position == -40.25);
+    assert(world.objects[51]->z_position == 220.75);
+    world.is_object_exists[51] = 0;
+
+    // 4. hit_Fa == 6 / 9 copy double positions & do not abort on last_slot == -1
+    jan_chase_file.frames[1].hit_Fa = 6;
+    object_init(&spawner);
+    spawner.file = &jan_chase_file; spawner.frame_id1 = 1; spawner.team = 1;
+    spawner.x_position = 333.25; spawner.y_position = -15.5; spawner.z_position = 230.5;
+    world.objects[50] = &spawner; world.is_object_exists[50] = 1;
+    object_process_hit_fa(&world, 50);
+    assert(world.is_object_exists[51] == 1);
+    assert(world.objects[51]->x_position == 333.25);
+    assert(world.objects[51]->y_position == -15.5);
+    assert(world.objects[51]->z_position == 230.5);
+    world.is_object_exists[51] = 0;
+
+    firzen_chasef_file.frames[1].hit_Fa = 9;
+    object_init(&spawner);
+    spawner.file = &firzen_chasef_file; spawner.frame_id1 = 1; spawner.team = 1;
+    spawner.x_position = 444.5; spawner.y_position = -10.25; spawner.z_position = 240.75;
+    world.objects[50] = &spawner; world.is_object_exists[50] = 1;
+    object_process_hit_fa(&world, 50);
+    int cnt = 0;
+    for (int i = 51; i < 60; ++i) {
+        if (world.is_object_exists[i] == 1) {
+            assert(world.objects[i]->x_position == 444.5);
+            assert(world.objects[i]->y_position == -10.25);
+            assert(world.objects[i]->z_position == 240.75);
+            cnt++;
+            world.is_object_exists[i] = 0;
+        }
+    }
+    assert(cnt == 4);
+
+    // 5. object_combo_dja resets firen_counter when fusion_state == 1
+    file_t firzen_file{};
+    firzen_file.id = FIRZEN_DAT; firzen_file.type = TYPE_CHARACTER;
+    object_t fz;
+    object_init(&fz);
+    fz.file = &firzen_file;
+    fz.frame_id1 = 0;
+    fz.fusion_state = 1;
+    fz.firen_counter = 1234;
+    fz.click_DJA = 3;
+    object_combo_dja(&fz, true, 0);
+    assert(fz.firen_counter == 0);
+
+    for (uint32_t i = 51; i < MAX_OBJECTS; ++i) {
+        delete world.objects[i];
+        world.objects[i] = nullptr;
+    }
+
+    std::cout << "    hit_Fa double-position/y_velocity=0.1 & fusion DJA regressions verified!" << std::endl;
+}
+
 int main()
 {
     std::cout << "=== Little Fighter 2 Entity Physics & State Machine Tests ===" << std::endl;
@@ -1067,6 +1189,7 @@ int main()
     test_phase20_opoint_and_hit_fa();
     test_phase21_22_pipeline();
     test_slot_dispatch_inputs_and_ai_parity();
+    test_lfr_parity_entity_regressions();
     std::cout << "[SUCCESS] All Entity Physics & Lifecycle tests passed with 100% precision!" << std::endl;
     return 0;
 }

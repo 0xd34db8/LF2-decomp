@@ -355,7 +355,7 @@ void test_milk_and_beer_drinking()
 
 void test_wpoint_kind3_drop_and_holder_validation()
 {
-    std::cout << "[+] Testing wp.kind == 3 Drop (/ 5.0 Z-vel) & Holder Validation..." << std::endl;
+    std::cout << "[+] Testing wp.kind == 3 Drop (/ -2.0 Z-vel, 0x0041878e) & Z-clamp..." << std::endl;
     global_t world{};
 
     auto char_file = std::make_unique<file_t>();
@@ -374,6 +374,7 @@ void test_wpoint_kind3_drop_and_holder_validation()
     holder.weapon_type = 1;
     holder.weapon_id = 1;
     holder.frame_id1 = 14;
+    holder.z_position = 500.0; // Exceeds z_max=400; must be clamped before wpoint_sync_single
     bat.file = bat_file.get();
     bat.weapon_type = -1;
     bat.holder_id = 0;
@@ -381,16 +382,20 @@ void test_wpoint_kind3_drop_and_holder_validation()
     world.objects[0] = &holder; world.is_object_exists[0] = 1;
     world.objects[1] = &bat;    world.is_object_exists[1] = 1;
 
-    world_process_weapons(&world);
+    world_process_weapons(&world, 100, 400);
+    assert(holder.z_position == 400.0 && holder.z == 400);
     assert(holder.weapon_type == 0 && bat.weapon_type == 0);
-    assert(std::fabs(bat.z_velocity) <= 0.4 + 1e-9);
+    assert(std::fabs(bat.z_velocity) <= 1.0 + 1e-9);
+    // Exact half-integer step check for (lf2_random(0x8f, 5) - 2) / -2.0
+    double scaled = bat.z_velocity * -2.0;
+    assert(std::fabs(scaled - std::round(scaled)) < 1e-9);
 
     holder.weapon_type = 1;
     bat.holder_id = 5;
     world_validate_weapon_holders(&world);
     assert(holder.weapon_type == 0);
 
-    std::cout << "    wpoint kind == 3 drop and holder mismatch clearing verified!" << std::endl;
+    std::cout << "    wpoint kind == 3 drop (/ -2.0), Z-clamp & holder mismatch clearing verified!" << std::endl;
 }
 
 void test_cpoint_injury_chain_transform_and_orphan()

@@ -433,6 +433,31 @@ int main(int argc, char* argv[]) {
         lf2::dat_loader_t::free_file_resources(f.get());
     }
 
+    // -------------------------------------------------------------
+    // Test 11: Top-level <weapon_strength_list> after <bmp_end> including zwidth:
+    // -------------------------------------------------------------
+    std::cout << "[+] Testing top-level <weapon_strength_list> with zwidth: parsing..." << std::endl;
+    {
+        auto f = std::make_unique<lf2::file_t>();
+        const std::string dat =
+            "<bmp_begin>\nname: BatTest\nweapon_hp: 100\n<bmp_end>\n"
+            "<weapon_strength_list>\n"
+            "  entry: 1 normal_attack\n"
+            "    dvx: 8 dvy: -4 fall: 40 arest: 12 vrest: 6 respond: 1 effect: 0 bdefend: 20 injury: 35 zwidth: 18\n"
+            "  entry: 2 jump_attack\n"
+            "    injury: 55 zwidth: 24\n"
+            "<weapon_strength_list_end>\n";
+        assert(lf2::dat_loader_t::parse_content(f.get(), dat, 100, lf2::TYPE_LIGHT_WEAPON));
+        assert(f->attacking_itrs[1].dvx == 8);
+        assert(f->attacking_itrs[1].dvy == -4);
+        assert(f->attacking_itrs[1].fall == 40);
+        assert(f->attacking_itrs[1].injury == 35);
+        assert(f->attacking_itrs[1].zwidth == 18);
+        assert(f->attacking_itrs[2].injury == 55);
+        assert(f->attacking_itrs[2].zwidth == 24);
+        lf2::dat_loader_t::free_file_resources(f.get());
+    }
+
     std::cout << "[SUCCESS] All Data-Driven Core tests passed with 100% precision!" << std::endl;
     return 0;
 }

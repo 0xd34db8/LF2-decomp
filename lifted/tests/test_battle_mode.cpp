@@ -334,8 +334,11 @@ static void test_battle_mode_hud_and_reserve_spawner() {
     // Spawns 3 units: slot 20 (T1 Bandit), slot 21 (T1 Knight), slot 22 (T2 Bandit)
     assert(res.spawned_count == 3);
     assert(world->is_object_exists[20] == 1 && objs[20].team == 1 && objs[20].hp == 50 && objs[20].x == -100 && objs[20].pic_no_gain == 0x8c);
+    assert(objs[20].y_velocity == 0.0 && objs[20].z_velocity == 0.1); // 0x0043adba: y_velocity=0.0, z_velocity untouched
     assert(world->is_object_exists[21] == 1 && objs[21].team == 1 && objs[21].hp == 200 && objs[21].pic_no_gain == 0x72);
+    assert(objs[21].y_velocity == 0.0 && objs[21].z_velocity == 0.1);
     assert(world->is_object_exists[22] == 1 && objs[22].team == 2 && objs[22].hp == 50 && objs[22].x == 1700 && objs[22].facing == 1);
+    assert(objs[22].y_velocity == 0.0 && objs[22].z_velocity == 0.1);
     assert(ctx.reserve_counts[0] == 1 && ctx.reserve_counts[1] == 0 && ctx.reserve_counts[3] == 1);
     assert(ctx.battle_over == 0);
     assert(res.team1_line == "Man:   0     HP:    0     Reserve:   1     Die:   4");
