@@ -479,13 +479,14 @@ void test_special_itrs_and_criminal_rescue()
     world.process_all_attacks();
     assert(vic.blocked_right == 1);
 
-    // 4. ITR_WHIRLWIND_ICE (kind 15) pull + lift
+    // 4. ITR_WHIRLWIND_ICE (kind 15) pull + lift (does NOT force frame_id1 = 182)
     att.arest = 0;
     vic.vrest_of_objects[0] = 0;
+    vic.frame_id1 = 0;
     vic.y_velocity = 0.0;
     sp_itr.kind = ITR_WHIRLWIND_ICE;
     world.process_all_attacks();
-    assert(vic.frame_id1 == 182 && vic.y_velocity < 0.0 && vic.x_velocity > 5.0);
+    assert(vic.frame_id1 == 0 && vic.y_velocity < 0.0 && vic.x_velocity > 5.0);
 
     // 5. ITR_WHIRLWIND_WIND (kind 16) freeze + damage
     att.arest = 0;
@@ -745,6 +746,226 @@ void test_freeze_frame_bounds_and_dizzy_no_smoke()
     std::cout << "    EFFECT_FREEZE (< 203) & dizzy state 16 no-smoke parity verified!" << std::endl;
 }
 
+void test_lfr_parity_combat_regressions()
+{
+    std::cout << "[+] Testing full-length LFR parity combat regressions (0x00417400 / 0x0042E100)..." << std::endl;
+
+    static bdy_t bdy{};
+    bdy.x = 0; bdy.y = 0; bdy.w = 80; bdy.h = 80;
+
+    // 1. apply_struck_projectile_reaction: effect == 2 / 20 -> frame 20; other -> frame 30
+    {
+        global_t world{};
+        auto att_file = std::make_unique<file_t>();
+        auto proj_file = std::make_unique<file_t>();
+        att_file->id = DAVIS_DAT; att_file->type = TYPE_CHARACTER;
+        proj_file->id = DAVIS_BALL_DAT; proj_file->type = TYPE_ATTACK;
+        proj_file->frames[0].state = 3000;
+        proj_file->frames[0].bdys_size = 1; proj_file->frames[0].bdys = &bdy;
+        proj_file->frames[20].state = 3002;
+        proj_file->frames[30].state = 3003;
+
+        static itr_t hit_itr{};
+        hit_itr.kind = ITR_NORMAL_ATTACK; hit_itr.x = 0; hit_itr.y = 0; hit_itr.w = 80; hit_itr.h = 80;
+        hit_itr.effect = 2; // EFFECT_FIRE
+        att_file->frames[60].state = STATE_ATTACKING;
+        att_file->frames[60].itrs_size = 1; att_file->frames[60].itrs = &hit_itr;
+
+        object_t att, proj;
+        object_init(&att); object_init(&proj);
+        att.file = att_file.get(); att.frame_id1 = 60; att.frame_id4 = 60; att.x = 100; att.z = 200; att.team = 1;
+        proj.file = proj_file.get(); proj.frame_id1 = 0; proj.frame_id4 = 0; proj.x = 100; proj.z = 200; proj.team = 2;
+        world.objects[0] = &att; world.is_object_exists[0] = 1;
+        world.objects[1] = &proj; world.is_object_exists[1] = 1;
+        world.process_all_attacks();
+        assert(proj.frame_id1 == 20);
+
+        hit_itr.effect = 20;
+        att.arest = 0;
+        proj.frame_id1 = 0; proj.frame_id4 = 0; proj.team = 2; proj.vrest_of_objects[0] = 0;
+        // EFFECT_FIRE_NO_SOUND (20) is filtered from TYPE_ATTACK in does_attack_success; invoke
+        // attack_process directly (e.g. post-ITR_FORCEFIELD conversion) to test apply_struck_projectile_reaction.
+        att.injured_of_attack[0] = 1;
+        att.itr_of_attack[0] = 0;
+        att.successful_attacks = 1;
+        world.attack_process(0, 0);
+        assert(proj.frame_id1 == 20);
+
+        hit_itr.effect = 0;
+        att.arest = 0; att.successful_attacks = 0;
+        proj.frame_id1 = 0; proj.frame_id4 = 0; proj.team = 2; proj.vrest_of_objects[0] = 0;
+        world.process_all_attacks();
+        assert(proj.frame_id1 == 30 && proj.move_counter == 0);
+    }
+
+    // 2. FREEZE_BALL_DAT converting DAVIS_BALL_DAT sets file, frame 40, AND move_counter == attacker_id (0x0042f834),
+    //    and hitting a frame-40 FREEZE_BALL_DAT does NOT reset attacker to frame 10 (0x0042f13b)
+    {
+        global_t world{};
+        auto ice_file = std::make_unique<file_t>();
+        auto dball_file = std::make_unique<file_t>();
+        ice_file->id = FREEZE_BALL_DAT; ice_file->type = TYPE_ATTACK;
+        dball_file->id = DAVIS_BALL_DAT; dball_file->type = TYPE_ATTACK;
+
+        static itr_t ice_itr{};
+        ice_itr.kind = ITR_NORMAL_ATTACK; ice_itr.x = 0; ice_itr.y = 0; ice_itr.w = 80; ice_itr.h = 80;
+        ice_itr.effect = EFFECT_FREEZE;
+        ice_file->frames[0].state = 3000;
+        ice_file->frames[0].itrs_size = 1; ice_file->frames[0].itrs = &ice_itr;
+        ice_file->frames[10].dvy = 7;
+        ice_file->frames[40].state = 3003;
+        ice_file->frames[40].bdys_size = 1; ice_file->frames[40].bdys = &bdy;
+
+        dball_file->frames[0].state = 3000;
+        dball_file->frames[0].bdys_size = 1; dball_file->frames[0].bdys = &bdy;
+
+        object_t ice, dball;
+        object_init(&ice); object_init(&dball);
+        ice.file = ice_file.get(); ice.frame_id1 = 0; ice.frame_id4 = 0; ice.x = 100; ice.z = 200; ice.team = 5;
+        dball.file = dball_file.get(); dball.frame_id1 = 0; dball.frame_id4 = 0; dball.x = 100; dball.z = 200; dball.team = 1;
+        dball.move_counter = 99;
+        world.objects[2] = &ice;   world.is_object_exists[2] = 1;
+        world.objects[3] = &dball; world.is_object_exists[3] = 1;
+        world.process_all_attacks();
+        assert(dball.file == ice_file.get());
+        assert(dball.frame_id1 == 40);
+        assert(dball.move_counter == 2); // Must be attacker slot 2, NOT untouched!
+        assert(ice.frame_id1 == 0);      // Must NOT reset to frame 10
+
+        // Re-hit converted frame-40 FREEZE_BALL_DAT: still must NOT reset attacker to frame 10
+        ice.arest = 0; ice.successful_attacks = 0;
+        dball.team = 1; dball.vrest_of_objects[2] = 0;
+        world.process_all_attacks();
+        assert(ice.frame_id1 == 0);
+    }
+
+    // 3. apply_plain_hit: state == 3000 hitting TYPE_CHARACTER copies frames[10].dvy into z_velocity
+    {
+        global_t world{};
+        auto ball_file = std::make_unique<file_t>();
+        auto vic_file = std::make_unique<file_t>();
+        ball_file->id = DAVIS_BALL_DAT; ball_file->type = TYPE_ATTACK;
+        ball_file->frames[0].state = 3000;
+        ball_file->frames[10].dvy = 5;
+        static itr_t b_itr{};
+        b_itr.kind = ITR_NORMAL_ATTACK; b_itr.x = 0; b_itr.y = 0; b_itr.w = 80; b_itr.h = 80; b_itr.injury = 10;
+        ball_file->frames[0].itrs_size = 1; ball_file->frames[0].itrs = &b_itr;
+        vic_file->id = DENNIS_DAT; vic_file->type = TYPE_CHARACTER;
+        vic_file->frames[0].bdys_size = 1; vic_file->frames[0].bdys = &bdy;
+
+        object_t ball, vic;
+        object_init(&ball); object_init(&vic);
+        ball.file = ball_file.get(); ball.frame_id1 = 0; ball.frame_id4 = 0; ball.x = 100; ball.z = 200; ball.team = 1;
+        vic.file = vic_file.get(); vic.frame_id1 = 0; vic.frame_id4 = 0; vic.x = 100; vic.z = 200; vic.team = 2;
+        world.objects[0] = &ball; world.is_object_exists[0] = 1;
+        world.objects[1] = &vic;  world.is_object_exists[1] = 1;
+        world.process_all_attacks();
+        assert(ball.frame_id1 == 10 && ball.x_velocity == 0.0 && ball.z_velocity == 5.0);
+    }
+
+    // 4. does_attack_success: ITR_THROWN (kind 4) succeeds when thrown_injury != 0 even if fall == 0;
+    //    ITR_WEAPON_STRENGTH (kind 5) on FREEZE_COLUMN_DAT checks a_frame_id1 % 10 != 0
+    {
+        global_t world{};
+        auto col_file = std::make_unique<file_t>();
+        auto char_file = std::make_unique<file_t>();
+        col_file->id = FREEZE_COLUMN_DAT; col_file->type = TYPE_ATTACK;
+        char_file->id = DAVIS_DAT; char_file->type = TYPE_CHARACTER;
+        static itr_t thr_itr{};
+        thr_itr.kind = ITR_THROWN; thr_itr.x = 0; thr_itr.y = 0; thr_itr.w = 80; thr_itr.h = 80; thr_itr.fall = 0;
+        char_file->frames[180].state = STATE_FALLING;
+        char_file->frames[180].itrs_size = 1; char_file->frames[180].itrs = &thr_itr;
+        char_file->frames[0].bdys_size = 1; char_file->frames[0].bdys = &bdy;
+
+        object_t thr, vic;
+        object_init(&thr); object_init(&vic);
+        thr.file = char_file.get(); thr.frame_id1 = 180; thr.frame_id4 = 180; thr.x = 100; thr.z = 200; thr.team = 1;
+        thr.thrown_injury = 40;
+        vic.file = char_file.get(); vic.frame_id1 = 0; vic.frame_id4 = 0; vic.x = 100; vic.z = 200; vic.team = 2;
+        world.objects[0] = &thr; world.is_object_exists[0] = 1;
+        world.objects[1] = &vic; world.is_object_exists[1] = 1;
+        world.does_attack_success(0, 1, 0);
+        assert(thr.successful_attacks == 1);
+
+        static itr_t ws_itr{};
+        ws_itr.kind = ITR_WEAPON_STRENGTH; ws_itr.x = 0; ws_itr.y = 0; ws_itr.w = 80; ws_itr.h = 80;
+        col_file->frames[10].itrs_size = 1; col_file->frames[10].itrs = &ws_itr;
+        col_file->frames[11].itrs_size = 1; col_file->frames[11].itrs = &ws_itr;
+        col_file->frames[15].bdys_size = 1; col_file->frames[15].bdys = &bdy;
+        object_t holder, a_col, i_col;
+        object_init(&holder); object_init(&a_col); object_init(&i_col);
+        holder.file = char_file.get(); holder.team = 1;
+        a_col.file = col_file.get(); a_col.holder_id = 2; a_col.weapon_type = -1; a_col.x = 100; a_col.z = 200; a_col.team = 1;
+        i_col.file = col_file.get(); i_col.frame_id1 = 15; i_col.frame_id4 = 15; i_col.x = 100; i_col.z = 200; i_col.team = 1;
+        world.objects[2] = &holder; world.is_object_exists[2] = 1;
+        world.objects[3] = &a_col;  world.is_object_exists[3] = 1;
+        world.objects[4] = &i_col;  world.is_object_exists[4] = 1;
+        a_col.frame_id1 = 10; a_col.frame_id4 = 10; // % 10 == 0 -> allowed
+        world.does_attack_success(3, 4, 0);
+        assert(a_col.successful_attacks == 1);
+        a_col.successful_attacks = 0;
+        a_col.frame_id1 = 11; a_col.frame_id4 = 11; // % 10 != 0 -> blocked
+        world.does_attack_success(3, 4, 0);
+        assert(a_col.successful_attacks == 0);
+    }
+
+    // 5. apply_catch_grab uses attacker->file->frames[v_act].centerx (0x004312d0)
+    {
+        global_t world{};
+        auto c_file = std::make_unique<file_t>();
+        auto v_file = std::make_unique<file_t>();
+        c_file->id = DAVIS_DAT; c_file->type = TYPE_CHARACTER;
+        v_file->id = DENNIS_DAT; v_file->type = TYPE_CHARACTER;
+        static itr_t c_itr{};
+        c_itr.kind = ITR_CATCH; c_itr.x = 0; c_itr.y = 0; c_itr.w = 80; c_itr.h = 80;
+        c_itr.catching_act_1 = 120; c_itr.caught_act_1 = 130;
+        c_file->frames[10].itrs_size = 1; c_file->frames[10].itrs = &c_itr;
+        c_file->frames[120].centerx = 40; c_file->frames[120].cpoint.x = 60;
+        c_file->frames[130].centerx = 50; // attacker's frames[v_act].centerx
+        v_file->frames[0].bdys_size = 1; v_file->frames[0].bdys = &bdy;
+        v_file->frames[130].centerx = 10; // different from attacker's
+        v_file->frames[130].cpoint.x = 20;
+
+        object_t att, vic;
+        object_init(&att); object_init(&vic);
+        att.file = c_file.get(); att.frame_id1 = 10; att.frame_id4 = 10; att.x = 100; att.z = 200; att.team = 1;
+        vic.file = v_file.get(); vic.frame_id1 = 0; vic.frame_id4 = 0; vic.x = 120; vic.z = 200; vic.team = 2;
+        world.objects[0] = &att; world.is_object_exists[0] = 1;
+        world.objects[1] = &vic; world.is_object_exists[1] = 1;
+        world.process_all_attacks();
+        // (100 - 40 - 50) + 20 + 60 = 90; half_shift = (120 - 90) * 0.5 = 15 -> vic=105, att=115
+        assert(vic.x == 105 && att.x == 115);
+    }
+
+    // 6. apply_defended_hit: state == 2000 heavy weapon slows by / 2.5 when moving toward defender
+    {
+        global_t world{};
+        auto h_file = std::make_unique<file_t>();
+        auto v_file = std::make_unique<file_t>();
+        h_file->id = STONE_DAT; h_file->type = TYPE_HEAVY_WEAPON;
+        static itr_t h_itr{};
+        h_itr.kind = ITR_NORMAL_ATTACK; h_itr.x = 0; h_itr.y = 0; h_itr.w = 80; h_itr.h = 80;
+        h_itr.injury = 30; h_itr.bdefend = 10; h_itr.dvx = 5;
+        h_file->frames[10].state = 2000;
+        h_file->frames[10].itrs_size = 1; h_file->frames[10].itrs = &h_itr;
+        v_file->id = DENNIS_DAT; v_file->type = TYPE_CHARACTER;
+        v_file->frames[110].state = STATE_DEFEND;
+        v_file->frames[110].bdys_size = 1; v_file->frames[110].bdys = &bdy;
+
+        object_t hvy, vic;
+        object_init(&hvy); object_init(&vic);
+        hvy.file = h_file.get(); hvy.frame_id1 = 10; hvy.frame_id4 = 10; hvy.x = 100; hvy.z = 200; hvy.team = 1;
+        hvy.x_velocity = 10.0; hvy.z_velocity = 5.0;
+        vic.file = v_file.get(); vic.frame_id1 = 110; vic.frame_id4 = 110; vic.x = 120; vic.z = 200; vic.facing = FACING_LEFT; vic.team = 2;
+        world.objects[0] = &hvy; world.is_object_exists[0] = 1;
+        world.objects[1] = &vic; world.is_object_exists[1] = 1;
+        world.process_all_attacks();
+        assert(hvy.x_velocity == 4.0 && hvy.z_velocity == 2.0);
+    }
+
+    std::cout << "    All full-length LFR parity combat regressions verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -759,6 +980,7 @@ int main(int argc, char* argv[])
     test_special_itrs_and_criminal_rescue();
     test_master_battle_frame_loop();
     test_freeze_frame_bounds_and_dizzy_no_smoke();
+    test_lfr_parity_combat_regressions();
     std::cout << "[SUCCESS] All Combat Engine & Action Dispatcher tests passed with 100% precision!" << std::endl;
     return 0;
 }
