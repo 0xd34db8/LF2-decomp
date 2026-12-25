@@ -2282,7 +2282,7 @@ void app_t::step_battle_frame() {
     ai_params.zboundary_min = z_min;
     ai_params.zboundary_max = z_max;
     ai_params.stage_bound = m_stage_player_x_bound;
-    ai_params.stage_last_phase = 0;
+    ai_params.stage_last_phase = m_stage_go_indicator ? 1 : 0;
     ai_params.random_game = (m_selected_mode == MODE_DEMO);
     ai_params.unlock_chars = unlock_chars;
 
@@ -2751,7 +2751,7 @@ void app_t::step_battle_frame() {
         object_t* obj = m_world.objects[i];
 
         if (!input_tick_done[i]) {
-            object_input_tick(obj, m_round_counter == 0, unlock_chars);
+            object_input_tick(obj, !m_unlimited_mp, unlock_chars);
         }
 
         if (obj->frame_id1 < MAX_FRAMES) {
@@ -2855,8 +2855,9 @@ void app_t::step_battle_frame() {
                 obj->reserve--;
                 int32_t sum_x = 0, sum_z = 0, count = 0;
                 for (uint32_t t = 0; t < MAX_OBJECTS; ++t) {
-                    if (m_world.is_object_exists[t] && m_world.objects[t] &&
-                        m_world.objects[t]->team == obj->team && m_world.objects[t]->hp > 0) {
+                    if (t != i && m_world.is_object_exists[t] == 1 && m_world.objects[t] &&
+                        m_world.objects[t]->file && m_world.objects[t]->file->type == TYPE_CHARACTER &&
+                        m_world.objects[t]->team == obj->team) {
                         sum_x += m_world.objects[t]->x;
                         sum_z += m_world.objects[t]->z;
                         count++;
@@ -2902,7 +2903,7 @@ void app_t::step_battle_frame() {
 
     // 8. Mid-frame combat & sky weapon drop (0x00417F80 -> 0x00419380 -> 0x0042E100 -> 0x00418C30 -> 0x004187B0)
     const uint32_t game_mode = static_cast<uint32_t>(m_selected_mode);
-    world_process_weapons(&m_world);
+    world_process_weapons(&m_world, z_min, z_max);
 
     for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
         if (m_world.is_object_exists[i] && m_world.objects[i]) {
@@ -2977,9 +2978,9 @@ void app_t::step_battle_frame() {
     world_process_cpoint_chain(&m_world);
     world_process_cpoint_sync(&m_world);
     world_validate_weapon_holders(&m_world);
-    world_process_weapons(&m_world);
+    world_process_weapons(&m_world, z_min, z_max);
 
-    // Mode-specific army spawning dispatch
+    // Mode-specific army spawning dispatch (0x0041bc90 calls 0x00437860 / 0x0043a860 after 0x0041b5d0)
     if (m_selected_mode == MODE_BATTLE) {
         m_battle_mgr.step_simulation();
     }
@@ -2991,6 +2992,15 @@ void app_t::step_battle_frame() {
         int32_t cur = 0;
         m_stage_mgr.step_battle_status(&m_world, m_stage_camera_bound, m_stage_player_x_bound,
                                        m_stage_banner_timer, m_stage_go_indicator, cs, cur);
+    }
+
+    if (m_selected_mode == MODE_BATTLE) {
+        m_battle_hud_ctx.file_templates = m_loaded_files;
+        m_battle_hud_ctx.file_count = static_cast<int32_t>(m_loaded_file_count);
+        m_battle_hud_ctx.bg_width = m_stage_loaded ? m_background.width : 2000;
+        m_battle_hud_ctx.bg_zmin = m_stage_loaded ? m_background.zboundary_min : 0;
+        m_battle_hud_ctx.bg_zmax = m_stage_loaded ? m_background.zboundary_max : 400;
+        m_last_battle_hud = render_battle_mode_hud(nullptr, &m_world, m_battle_hud_ctx);
     }
 
     world_average_velocities(&m_world);
@@ -3029,16 +3039,16 @@ void app_t::step_battle_frame() {
                     sh->z_position = static_cast<double>(sh->z);
                     sh->y_velocity = -static_cast<double>(lf2_random(0x9d, 15) / 2) - 5.0;
                     sh->arest = 6;
-                    if (p == 0 || p == 2) sh->z_velocity = static_cast<double>(lf2_random(0, 4)) + 3.0;
-                    else if (p == 1 || p == 3) sh->z_velocity = -3.0 - static_cast<double>(lf2_random(0, 4));
+                    if (p == 0 || p == 2) sh->z_velocity = static_cast<double>(lf2_random(0x9f, 2)) + 3.0;
+                    else if (p == 1 || p == 3) sh->z_velocity = -3.0 - static_cast<double>(lf2_random(0x9e, 2));
                     else sh->z_velocity = 1.0;
 
-                    if (p < 2) sh->x_velocity = -10.0 - static_cast<double>(lf2_random(0, 4));
-                    else if (p < 4) sh->x_velocity = static_cast<double>(lf2_random(0, 4)) + 10.0;
-                    else sh->x_velocity = static_cast<double>(lf2_random(0, 7)) - 3.0;
+                    if (p < 2) sh->x_velocity = -10.0 - static_cast<double>(lf2_random(0xa0, 3));
+                    else if (p < 4) sh->x_velocity = static_cast<double>(lf2_random(0xa1, 3)) + 10.0;
+                    else sh->x_velocity = static_cast<double>(lf2_random(0xa2, 7)) - 3.0;
 
-                    sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4));
-                    sh->facing = static_cast<uint8_t>(lf2_random(0, 2));
+                    sh->frame_id1 = static_cast<uint32_t>(lf2_random(0xa4, 4));
+                    sh->facing = static_cast<uint8_t>(lf2_random(0xa5, 2));
                     m_world.is_object_exists[s] = 1;
                 }
             }
@@ -3070,7 +3080,7 @@ void app_t::step_battle_frame() {
         }
 
         object_frame_advance(obj, static_cast<int32_t>(m_selected_mode), static_cast<int32_t>(i),
-                             m_difficulty, m_round_counter == 0);
+                             m_difficulty, !m_unlimited_mp);
 
         int32_t curr_f = static_cast<int32_t>(obj->frame_id1);
         if (curr_f / 100 == 11 || curr_f / 100 == 12) {
@@ -3184,7 +3194,11 @@ void app_t::step_battle_frame() {
 
                 if (obj->file->type == TYPE_ATTACK && obj->frame_id1 < MAX_FRAMES &&
                     obj->file->frames[obj->frame_id1].state == 3003) {
-                    no->vrest_of_objects[i] = 10;
+                    const uint32_t deflector = obj->move_counter;
+                    if (deflector < MAX_OBJECTS && m_world.objects[deflector]) {
+                        m_world.objects[deflector]->vrest_of_objects[ns] = 10;
+                        no->vrest_of_objects[deflector] = 10;
+                    }
                 }
 
                 if (of->id == RUDOLF_DAT || of->id == JULIAN_DAT) {
@@ -3252,33 +3266,41 @@ void app_t::step_battle_frame() {
                     sh->x_position = static_cast<double>(sh->x);
                     sh->y_position = static_cast<double>(sh->y);
                     sh->z_position = static_cast<double>(sh->z);
-                    sh->x_velocity = static_cast<double>(lf2_random(0, 11)) - 5.0;
                     if (wid == STONE_DAT || wid == WOODEN_BOX_DAT || wid == ICE_SWORD_DAT) {
-                        sh->y_velocity = -static_cast<double>(lf2_random(0, 11) / 2) - 8.0;
+                        sh->y_velocity = -static_cast<double>(lf2_random(0xa8, 20) / 2) - 8.0;
                     } else {
-                        sh->y_velocity = -static_cast<double>(lf2_random(0, 11) / 2) - 6.0;
+                        sh->y_velocity = -static_cast<double>(lf2_random(0xa9, 8) / 2) - 6.0;
                     }
+                    sh->x_velocity = static_cast<double>(lf2_random(0, 11)) - 5.0;
                     if (wid == STONE_DAT) sh->frame_id1 = (p < 5) ? static_cast<uint32_t>(lf2_random(0, 4)) : static_cast<uint32_t>(lf2_random(0, 4) + 4);
                     else if (wid == STICK_DAT) sh->frame_id1 = (p < 2) ? static_cast<uint32_t>(lf2_random(0, 4) + 10) : static_cast<uint32_t>(lf2_random(0, 4) + 14);
                     else if (wid == ICE_SWORD_DAT) sh->frame_id1 = (p < 2) ? static_cast<uint32_t>(lf2_random(0, 4) + 150) : static_cast<uint32_t>(lf2_random(0, 4) + 154);
-                    else if (wid == HOE_DAT) sh->frame_id1 = (p < 5) ? static_cast<uint32_t>(lf2_random(0, 2) * 4 + 20 + lf2_random(0, 2)) : static_cast<uint32_t>(lf2_random(0, 2) + 30);
+                    else if (wid == HOE_DAT) {
+                        if (p < 5) {
+                            const int32_t r1 = lf2_random(0xb1, 2);
+                            const int32_t r2 = lf2_random(0xb2, 4);
+                            sh->frame_id1 = static_cast<uint32_t>(r1 * 4 + 20 + r2);
+                        } else {
+                            sh->frame_id1 = static_cast<uint32_t>(lf2_random(0xb3, 4) + 30);
+                        }
+                    }
                     else if (wid == WOODEN_BOX_DAT) {
                         if (p < 2) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 40);
                         else if (p < 5) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 44);
                         else if (p < 8) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 50);
                         else sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 54);
                     } else if (wid == KNIFE_DAT) {
-                        sh->frame_id1 = (p < 2) ? static_cast<uint32_t>(lf2_random(0, 2) + 54) : static_cast<uint32_t>(lf2_random(0, 2) + 30);
-                    } else if (wid == BOOMERANG_DAT) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 2) + 170);
+                        sh->frame_id1 = (p < 2) ? static_cast<uint32_t>(lf2_random(0xb8, 4) + 54) : static_cast<uint32_t>(lf2_random(0xb9, 4) + 30);
+                    } else if (wid == BOOMERANG_DAT) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0xba, 4) + 170);
                     else if (wid == BASEBALL_DAT) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 60);
                     else if (wid == MILK_DAT) {
                         if (p < 1) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 70);
                         else if (p < 3) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 80);
-                        else { sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 74); sh->y_velocity = -static_cast<double>(lf2_random(0, 11) / 2) - 4.0; }
+                        else { sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 74); sh->y_velocity = -static_cast<double>(lf2_random(0xbf, 18) / 2) - 4.0; }
                     } else if (wid == BEER_DAT) {
                         if (p < 1) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 160);
                         else if (p < 3) sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 164);
-                        else { sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 74); sh->y_velocity = -static_cast<double>(lf2_random(0, 11) / 2) - 4.0; }
+                        else { sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 74); sh->y_velocity = -static_cast<double>(lf2_random(0xc3, 18) / 2) - 4.0; }
                     } else if (wid == LOUIS_WRISTER_DAT || wid == LOUIS_ARMOUR_DAT) {
                         sh->frame_id1 = static_cast<uint32_t>(lf2_random(0, 4) + 174);
                     }
@@ -3400,9 +3422,13 @@ void app_t::step_battle_frame() {
                 int32_t s = find_free_dynamic_slot();
                 if (s == -1) break;
                 object_t* w = m_world.objects[s];
-                int32_t sx = lf2_random(0xd2, 30) + 30 + lf2_random(0xd1, 30) * ((stage_w - 60) / 30);
-                int32_t zw = (z_max > z_min + 60) ? (z_max - z_min - 60) : 60;
-                int32_t sz = lf2_random(0xd4, 30) + z_min + 30 + lf2_random(0xd3, 30) * (zw / 30);
+                const int32_t rx_hi = lf2_random(0xd1, 30);
+                const int32_t rx_lo = lf2_random(0xd2, 30);
+                const int32_t sx = rx_lo + 30 + rx_hi * ((stage_w - 60) / 30);
+                const int32_t zw = (z_max > z_min + 60) ? (z_max - z_min - 60) : 60;
+                const int32_t rz_hi = lf2_random(0xd3, 30);
+                const int32_t rz_lo = lf2_random(0xd4, 30);
+                const int32_t sz = rz_lo + z_min + 30 + rz_hi * (zw / 30);
                 object_init(w);
                 w->file = wf;
                 w->weapon_hp = wf->weapon_hp;
@@ -3484,16 +3510,6 @@ void app_t::step_battle_frame() {
     if (m_round_counter == 101 && m_replay_recorder.is_recording() && !m_has_playback_replay) {
         m_replay_recorder.finish_recording();
         trigger_recording_notify(2, m_rec_notify_filename);
-    }
-
-    // 11b. Live Battle Mode Army HUD + Reserve Troop Spawner (0x0043a860)
-    if (m_selected_mode == MODE_BATTLE) {
-        m_battle_hud_ctx.file_templates = m_loaded_files;
-        m_battle_hud_ctx.file_count = static_cast<int32_t>(m_loaded_file_count);
-        m_battle_hud_ctx.bg_width = m_stage_loaded ? m_background.width : 1600;
-        m_battle_hud_ctx.bg_zmin = m_stage_loaded ? m_background.zboundary_min : 320;
-        m_battle_hud_ctx.bg_zmax = m_stage_loaded ? m_background.zboundary_max : 480;
-        m_last_battle_hud = render_battle_mode_hud(nullptr, &m_world, m_battle_hud_ctx);
     }
 
     // 12. Flush spatialized battle sounds (camera & stage bounds already applied in step 8)
@@ -4870,6 +4886,12 @@ bool app_t::start_replay_playback(const std::string& filepath) {
         }
         m_replay_author = st.author_name;
         m_replay_info = st.info_text;
+        static const std::array<int32_t, 11> kUnitIds = { 30, 31, 33, 34, 39, 32, 35, 36, 37, 122, 123 };
+        m_battle_hud_ctx.slot_count = 11;
+        m_battle_hud_ctx.unit_ids = kUnitIds;
+        m_battle_hud_ctx.team1_kills_or_deaths = 0;
+        m_battle_hud_ctx.team2_kills_or_deaths = 0;
+        m_battle_hud_ctx.battle_over = 0;
         m_battle_hud_ctx.reserve_counts = st.troop_reserve;
         m_battle_hud_ctx.active_caps = st.troop_cap;
         lf2_random_load_table(st.prng_table_3001,

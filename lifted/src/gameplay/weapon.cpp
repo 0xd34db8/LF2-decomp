@@ -174,20 +174,27 @@ void wpoint_sync_single(global_t* world, int32_t weapon_id)
         weapon->frame_id1 = static_cast<uint32_t>(lf2_random(0x8c, 6));
         weapon->x_velocity = static_cast<double>(lf2_random(0x8d, 7) - 3);
         weapon->y_velocity = static_cast<double>(-lf2_random(0x8e, 4));
-        weapon->z_velocity = static_cast<double>(lf2_random(0x8f, 5) - 2) / 5.0;
+        weapon->z_velocity = static_cast<double>(lf2_random(0x8f, 5) - 2) / -2.0;
     }
 }
 
 } // namespace
 
 // VERIFIED: LF2 0x00417f80
-void world_process_weapons(global_t* world)
+void world_process_weapons(global_t* world, int32_t z_min, int32_t z_max)
 {
     if (!world) return;
     for (int32_t i = 0; i < static_cast<int32_t>(MAX_OBJECTS); ++i) {
         if (world->is_object_exists[i] && world->objects[i] && world->objects[i]->file &&
             world->objects[i]->file->type == TYPE_CHARACTER) {
-            world->objects[i]->z = static_cast<int32_t>(world->objects[i]->z_position);
+            object_t* ch = world->objects[i];
+            if (z_max >= 0 && z_min <= z_max) {
+                const double zmin_d = static_cast<double>(z_min);
+                const double zmax_d = static_cast<double>(z_max);
+                if (ch->z_position < zmin_d) ch->z_position = zmin_d;
+                if (zmax_d < ch->z_position) ch->z_position = zmax_d;
+            }
+            ch->z = static_cast<int32_t>(ch->z_position);
         }
     }
     for (int32_t i = 0; i < static_cast<int32_t>(MAX_OBJECTS); ++i) {
@@ -311,7 +318,7 @@ void drop_weapon(global_t* world, uint32_t char_id)
             weapon->frame_id1 = static_cast<uint32_t>(lf2_random(0x8c, 6));
             weapon->x_velocity = static_cast<double>(lf2_random(0x8d, 7) - 3);
             weapon->y_velocity = static_cast<double>(-lf2_random(0x8e, 4));
-            weapon->z_velocity = static_cast<double>(lf2_random(0x8f, 5) - 2) / 5.0;
+            weapon->z_velocity = static_cast<double>(lf2_random(0x8f, 5) - 2) / -2.0;
             if (-2.0 < weapon->y_position) {
                 weapon->y_position = -2.0;
             }

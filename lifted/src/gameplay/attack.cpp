@@ -58,12 +58,13 @@ void apply_catch_grab(object_t* attacker, int32_t attacker_id,
     attacker->x_position = static_cast<double>(attacker->x);
     attacker->y_position = static_cast<double>(attacker->y);
 
+    const int32_t att_v_centerx = attacker->file->frames[v_act].centerx;
     if (attacker->facing == FACING_RIGHT) {
         injured->x_position = static_cast<double>(
-            (attacker->x - af->centerx - vf->centerx) + inj_cx_in_frame + att_cx_in_frame);
+            (attacker->x - af->centerx - att_v_centerx) + inj_cx_in_frame + att_cx_in_frame);
     } else {
         injured->x_position = static_cast<double>(
-            (af->centerx + vf->centerx + attacker->x - inj_cx_in_frame) - att_cx_in_frame);
+            (af->centerx + att_v_centerx + attacker->x - inj_cx_in_frame) - att_cx_in_frame);
     }
     injured->y_position = static_cast<double>((vf->centery - af->centery) + attacker->y);
 
@@ -161,7 +162,7 @@ void apply_weapon_rebound_and_stick_boost(object_t* attacker, object_t* injured,
 
 void apply_struck_projectile_reaction(global_t* world,
                                       object_t* attacker, int32_t attacker_id,
-                                      object_t* injured)
+                                      object_t* injured, const itr_t& eff)
 {
     const frame_t* att_f1 = &attacker->file->frames[attacker->frame_id1];
     const frame_t* inj_f1 = &injured->file->frames[injured->frame_id1];
@@ -197,8 +198,7 @@ void apply_struck_projectile_reaction(global_t* world,
             injured->frame_id3 = 40;
         } else {
             if ((attacker->file->type == TYPE_CHARACTER || attacker->weapon_type < 0) &&
-                att_f1->itrs_size > 0 && att_f1->itrs &&
-                att_f1->itrs[0].effect != 2 && att_f1->itrs[0].effect != 20) {
+                eff.effect != 2 && eff.effect != 20) {
                 injured->frame_id1 = 30;
                 if (att_fid == FREEZE_DAT && is_convertible_energy_ball(inj_fid)) {
                     for (uint32_t k = 0; k < MAX_FILES; ++k) {
@@ -213,27 +213,27 @@ void apply_struck_projectile_reaction(global_t* world,
             } else {
                 injured->frame_id1 = 20;
             }
+        }
 
-            if (attacker->weapon_type < 0) {
-                injured->move_counter = static_cast<uint32_t>(attacker->holder_id);
-                if (att_fid == ICE_SWORD_DAT && is_convertible_energy_ball(inj_fid) &&
-                    attacker->holder_id >= 0 && attacker->holder_id < static_cast<int32_t>(MAX_OBJECTS) &&
-                    world->objects[attacker->holder_id]) {
-                    object_t* holder = world->objects[attacker->holder_id];
-                    for (uint32_t k = 0; k < MAX_FILES; ++k) {
-                        if (world->files[k] && world->files[k]->id == FREEZE_BALL_DAT) {
-                            injured->file = world->files[k];
-                            injured->frame_id2 = injured->frame_id1;
-                            injured->frame_id3 = injured->frame_id1;
-                            break;
-                        }
+        if (attacker->weapon_type < 0) {
+            injured->move_counter = static_cast<uint32_t>(attacker->holder_id);
+            if (att_fid == ICE_SWORD_DAT && is_convertible_energy_ball(inj_fid) &&
+                attacker->holder_id >= 0 && attacker->holder_id < static_cast<int32_t>(MAX_OBJECTS) &&
+                world->objects[attacker->holder_id]) {
+                object_t* holder = world->objects[attacker->holder_id];
+                for (uint32_t k = 0; k < MAX_FILES; ++k) {
+                    if (world->files[k] && world->files[k]->id == FREEZE_BALL_DAT) {
+                        injured->file = world->files[k];
+                        injured->frame_id2 = injured->frame_id1;
+                        injured->frame_id3 = injured->frame_id1;
+                        break;
                     }
-                    injured->team = holder->team;
-                    injured->owner = holder->owner;
                 }
-            } else {
-                injured->move_counter = static_cast<uint32_t>(attacker_id);
+                injured->team = holder->team;
+                injured->owner = holder->owner;
             }
+        } else {
+            injured->move_counter = static_cast<uint32_t>(attacker_id);
         }
     }
 
@@ -442,11 +442,11 @@ bool apply_plain_hit(global_t* world,
         (injured_type == TYPE_CHARACTER ||
          attacker->file->id != FREEZE_BALL_DAT ||
          (!is_convertible_energy_ball(injured_fid) &&
-          !(injured_fid == FREEZE_BALL_DAT && injured->frame_id1 != 40)))) {
+          !(injured_fid == FREEZE_BALL_DAT && injured->frame_id1 == 40)))) {
         attacker->frame_id1 = 10;
         attacker->wait_counter = 0;
         attacker->x_velocity = 0.0;
-        attacker->z_velocity = static_cast<double>(attacker->file->frames[10].dvz);
+        attacker->z_velocity = static_cast<double>(attacker->file->frames[10].dvy);
     }
 
     // Knockdown arc and falling frame
@@ -566,7 +566,7 @@ bool apply_plain_hit(global_t* world,
     }
 
     if (injured_type == TYPE_ATTACK) {
-        apply_struck_projectile_reaction(world, attacker, static_cast<int32_t>(attacker_id), injured);
+        apply_struck_projectile_reaction(world, attacker, static_cast<int32_t>(attacker_id), injured, eff);
     }
 
     if ((eff.effect == EFFECT_ICE || eff.effect == EFFECT_FREEZE) &&
@@ -720,9 +720,8 @@ void apply_defended_hit(global_t* world,
         attacker->z_velocity /= -1.5;
     }
     if (att_f1->state == 2000 &&
-        ((injured->x < attacker->x && attacker->x_velocity >= 0.0) ||
-         (attacker->x <= injured->x && attacker->x_velocity <= 0.0)) &&
-        attacker->x_velocity > 0.0) {
+        ((injured->x < attacker->x && attacker->x_velocity < 0.0) ||
+         (attacker->x < injured->x && attacker->x_velocity > 0.0))) {
         attacker->x_velocity /= 2.5;
         attacker->z_velocity /= 2.5;
     }
@@ -979,7 +978,6 @@ void apply_non_zero_itr(global_t* world,
                     ? (injured->z_velocity - 0.5)
                     : (injured->z_velocity + 0.5);
                 injured->z_velocity = injured->z_accl;
-                injured->frame_id1 = 182;
                 if (injured->y > -3) {
                     injured->y = -2;
                     injured->y_velocity = -6.0;
@@ -1147,7 +1145,7 @@ void global_t::does_attack_success(uint32_t attacker_id, uint32_t injured_id, ui
                         (injured_file->type != TYPE_LIGHT_WEAPON && injured_file->type != TYPE_HEAVY_WEAPON &&
                          injured_file->type != TYPE_THROW_WEAPON && injured_file->type != TYPE_DRINK) &&
                         (injured_file->id != FREEZE_COLUMN_DAT ||
-                         (attacker_file->id == FREEZE_COLUMN_DAT && (i_frame_id1 % 10 != 5 || holder->frame_id1 % 10 != 0)))) {
+                         (attacker_file->id == FREEZE_COLUMN_DAT && (i_frame_id1 % 10 != 5 || a_frame_id1 % 10 != 0)))) {
                         break;
                     }
                 }
@@ -1231,8 +1229,7 @@ void global_t::does_attack_success(uint32_t attacker_id, uint32_t injured_id, ui
                     }
                 }
 
-                if (itr->kind == ITR_THROWN &&
-                    (attacker->thrown_injury != 0 || attacker->fall != 0) && flag != 2) {
+                if (itr->kind == ITR_THROWN && attacker->thrown_injury != 0 && flag != 2) {
                     flag = 1;
                 }
 

@@ -177,6 +177,9 @@ void object_process_hit_fa(global_t* world, int32_t obj_idx)
                                             obj->x, obj->y, obj->z, 0.0, 0.0, 0.0, obj->facing);
             if (s != -1) {
                 object_t* bat = world->objects[s];
+                bat->x_position = obj->x_position;
+                bat->y_position = obj->y_position;
+                bat->z_position = obj->z_position;
                 bat->x_velocity = static_cast<double>(lf2_random(4, 21) - 11);
                 bat->y_velocity = 3.0 - static_cast<double>(lf2_random(5, 24)) * 0.25;
                 bat->z_velocity = 3.0 - static_cast<double>(lf2_random(6, 24)) * 0.25;
@@ -200,7 +203,7 @@ void object_process_hit_fa(global_t* world, int32_t obj_idx)
             }
         }
         int32_t s = object_spawn_opoint(world, JULIAN_BALL_DAT, obj->owner, 0, team_i,
-                                        obj->x, obj->y, obj->z, obj->x_velocity, 0.0, 0.0, obj->facing);
+                                        obj->x, obj->y, obj->z, obj->x_velocity, 0.1, 0.0, obj->facing);
         if (s != -1) {
             object_t* jb = world->objects[s];
             jb->y = lf2_random(8, 7) - 3 + obj->y;
@@ -223,6 +226,9 @@ void object_process_hit_fa(global_t* world, int32_t obj_idx)
                                                     obj->x, obj->y, obj->z, 0.0, 0.0, 0.0, FACING_RIGHT);
                     if (s != -1) {
                         object_t* angel = world->objects[s];
+                        angel->x_position = obj->x_position;
+                        angel->y_position = obj->y_position;
+                        angel->z_position = obj->z_position;
                         angel->x_velocity = static_cast<double>((ally->x - angel->x) / 50);
                         angel->y_velocity = 0.0;
                         angel->z_velocity = 0.0;
@@ -254,18 +260,22 @@ void object_process_hit_fa(global_t* world, int32_t obj_idx)
                             : (static_cast<int32_t>(FIRZEN_CHASEF_DAT) + lf2_random(13, 2));
                         last_slot = object_spawn_opoint(world, spawn_fid, obj->owner, 0, team_i,
                                                         obj->x, obj->y, obj->z, 0.0, 0.0, 0.0, FACING_RIGHT);
-                        if (last_slot == -1) break;
-                        object_t* sp = world->objects[last_slot];
-                        if (hit_fa == 6) {
-                            sp->x_velocity = static_cast<double>((enemy->x - sp->x) / 50);
-                            sp->y_velocity = static_cast<double>(-4 - lf2_random(14, 4));
-                        } else {
-                            sp->x_velocity = static_cast<double>(lf2_random(15, 21) - 11);
-                            sp->y_velocity = -2.0 - static_cast<double>(lf2_random(16, 40)) / 6.0;
+                        if (last_slot != -1) {
+                            object_t* sp = world->objects[last_slot];
+                            sp->x_position = obj->x_position;
+                            sp->y_position = obj->y_position;
+                            sp->z_position = obj->z_position;
+                            if (hit_fa == 6) {
+                                sp->x_velocity = static_cast<double>((enemy->x - sp->x) / 50);
+                                sp->y_velocity = static_cast<double>(-4 - lf2_random(14, 4));
+                            } else {
+                                sp->x_velocity = static_cast<double>(lf2_random(15, 21) - 11);
+                                sp->y_velocity = -2.0 - static_cast<double>(lf2_random(16, 40)) / 6.0;
+                            }
+                            sp->z_velocity = 0.0;
+                            sp->facing = FACING_RIGHT;
+                            sp->chase_target = i;
                         }
-                        sp->z_velocity = 0.0;
-                        sp->facing = FACING_RIGHT;
-                        sp->chase_target = i;
                         if (spawned >= maximum) break;
                     }
                 }
@@ -277,8 +287,13 @@ void object_process_hit_fa(global_t* world, int32_t obj_idx)
     }
 
     if (hit_fa == 7) {
-        object_spawn_opoint(world, static_cast<int32_t>(obj->file->id), obj->owner, 40, team_i,
-                            obj->x, obj->y, obj->z, 0.0, 0.0, 0.0, FACING_RIGHT);
+        int32_t ts = object_spawn_opoint(world, static_cast<int32_t>(obj->file->id), obj->owner, 40, team_i,
+                                         obj->x, obj->y, obj->z, 0.0, 0.0, 0.0, FACING_RIGHT);
+        if (ts != -1 && world->objects[ts]) {
+            world->objects[ts]->x_position = obj->x_position;
+            world->objects[ts]->y_position = obj->y_position;
+            world->objects[ts]->z_position = obj->z_position;
+        }
     } else if (hit_fa == 10) {
         obj->x_velocity += (obj->x_velocity >= 0.0) ? 1.1 : -1.1;
         if (obj->x_velocity > 30.0) obj->x_velocity = 30.0;
@@ -790,7 +805,7 @@ void object_combo_dja(object_t* obj, bool match_running, int32_t unlock_chars)
                 obj->click_DJA = 0;
                 return;
             }
-            if (static_cast<int32_t>(obj->_unknown34[0]) == 1) {
+            if (obj->fusion_state == 1) {
                 obj->firen_counter = 0;
                 return;
             }
