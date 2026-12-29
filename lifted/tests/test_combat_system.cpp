@@ -966,6 +966,104 @@ void test_lfr_parity_combat_regressions()
     std::cout << "    All full-length LFR parity combat regressions verified!" << std::endl;
 }
 
+void test_criminal_rescue_and_opoint_aim_regressions()
+{
+    std::cout << "[+] Testing 0x00417400 criminal hostage weapon_type & 0x0041bc90 opoint U+D z_velocity..." << std::endl;
+
+    static bdy_t bdy{};
+    bdy.kind = 1000; bdy.x = 0; bdy.y = 0; bdy.w = 80; bdy.h = 80;
+    static itr_t hit_itr{};
+    hit_itr.kind = ITR_NORMAL_ATTACK; hit_itr.x = 0; hit_itr.y = 0; hit_itr.w = 80; hit_itr.h = 80;
+    hit_itr.injury = 10; hit_itr.fall = 20;
+
+    // 1. Team-5 enemy holding a weapon (weapon_type > 0) with holder_id == 0 must NOT rescue criminal.dat
+    {
+        global_t world{};
+        auto f_enemy = std::make_unique<file_t>(); f_enemy->id = BANDIT_DAT; f_enemy->type = TYPE_CHARACTER;
+        f_enemy->frames[60].state = STATE_ATTACKING;
+        f_enemy->frames[60].itrs_size = 1; f_enemy->frames[60].itrs = &hit_itr;
+        auto f_player = std::make_unique<file_t>(); f_player->id = DAVIS_DAT; f_player->type = TYPE_CHARACTER;
+        auto f_wpn = std::make_unique<file_t>(); f_wpn->id = STICK_DAT; f_wpn->type = TYPE_LIGHT_WEAPON;
+        f_wpn->frames[10].itrs_size = 1; f_wpn->frames[10].itrs = &hit_itr;
+        auto f_crim = std::make_unique<file_t>(); f_crim->id = CRIMINAL_DAT; f_crim->type = TYPE_CRIMINAL;
+        f_crim->frames[0].bdys_size = 1; f_crim->frames[0].bdys = &bdy;
+
+        object_t player0, enemy, wpn, crim;
+        object_init(&player0); object_init(&enemy); object_init(&wpn); object_init(&crim);
+        player0.file = f_player.get(); player0.team = 1;
+        enemy.file = f_enemy.get(); enemy.team = 5; enemy.weapon_type = 1; enemy.holder_id = 0;
+        enemy.frame_id1 = 60; enemy.frame_id4 = 60; enemy.x = 100; enemy.z = 200;
+        wpn.file = f_wpn.get(); wpn.team = 0; wpn.weapon_type = -1; wpn.holder_id = 0;
+        wpn.frame_id1 = 10; wpn.frame_id4 = 10; wpn.x = 100; wpn.z = 200;
+        crim.file = f_crim.get(); crim.team = 5;
+        crim.frame_id1 = 0; crim.frame_id4 = 0; crim.x = 100; crim.z = 200;
+
+        world.objects[0] = &player0; world.is_object_exists[0] = 1;
+        world.objects[1] = &enemy;   world.is_object_exists[1] = 1;
+        world.objects[2] = &wpn;     world.is_object_exists[2] = 1;
+        world.objects[3] = &crim;    world.is_object_exists[3] = 1;
+
+        // weapon_type > 0 on team-5 character must NOT resolve holder_id=0 (player) as rescuer
+        world.does_attack_success(1, 3, 1);
+        assert(enemy.successful_attacks == 0);
+
+        // weapon_type < 0 held weapon resolves holder_id=0 (team 1 player) and MAY rescue
+        world.does_attack_success(2, 3, 1);
+        assert(wpn.successful_attacks == 1);
+    }
+
+    // 2. opoint projectile aiming: holding both click_up and click_down keeps z_velocity == 0.0
+    {
+        auto app = std::make_unique<app_t>();
+        app->set_selected_mode(MODE_VS);
+        global_t& world = app->get_world();
+        object_t* objs = app->get_fighters();
+        for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+            object_init(&objs[i]);
+            world.objects[i] = &objs[i];
+        }
+        auto f_hero = std::make_unique<file_t>(); f_hero->id = DAVIS_DAT; f_hero->type = TYPE_CHARACTER;
+        f_hero->frames[10].state = STATE_ATTACKING;
+        f_hero->frames[10].wait = 5;
+        f_hero->frames[10].next = 10;
+        f_hero->frames[10].opoint.kind = 1;
+        f_hero->frames[10].opoint.oid = DAVIS_BALL_DAT;
+        f_hero->frames[10].opoint.action = 0;
+        f_hero->frames[10].opoint.dvx = 9;
+        auto f_ball = std::make_unique<file_t>(); f_ball->id = DAVIS_BALL_DAT; f_ball->type = TYPE_ATTACK;
+        f_ball->frames[0].state = 3000;
+        f_ball->frames[0].wait = 5;
+        world.files[0] = f_hero.get();
+        world.files[1] = f_ball.get();
+
+        world.is_object_exists[0] = 1;
+        objs[0].file = f_hero.get();
+        objs[0].team = 1;
+        objs[0].frame_id1 = 10;
+        objs[0].frame_id2 = 10;
+        objs[0].wait_counter = 5;
+        objs[0].x = 100; objs[0].z = 200;
+        objs[0].x_position = 100.0; objs[0].z_position = 200.0;
+        objs[0].x_velocity = 0.0; objs[0].y_velocity = 0.0; objs[0].z_velocity = 0.0;
+        objs[0].click_up = 1;
+        objs[0].click_down = 1;
+
+        app->step_battle_frame();
+
+        bool found_ball = false;
+        for (uint32_t s = 20; s < MAX_OBJECTS; ++s) {
+            if (world.is_object_exists[s] && world.objects[s]->file == f_ball.get()) {
+                assert(world.objects[s]->z_velocity == 0.0);
+                found_ball = true;
+                break;
+            }
+        }
+        assert(found_ball);
+    }
+
+    std::cout << "    0x00417400 criminal rescue & 0x0041bc90 opoint U+D z_velocity verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -981,6 +1079,7 @@ int main(int argc, char* argv[])
     test_master_battle_frame_loop();
     test_freeze_frame_bounds_and_dizzy_no_smoke();
     test_lfr_parity_combat_regressions();
+    test_criminal_rescue_and_opoint_aim_regressions();
     std::cout << "[SUCCESS] All Combat Engine & Action Dispatcher tests passed with 100% precision!" << std::endl;
     return 0;
 }

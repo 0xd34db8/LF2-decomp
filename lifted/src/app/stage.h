@@ -97,7 +97,18 @@ public:
                             int32_t& inout_banner_timer,
                             bool& inout_go_indicator,
                             int32_t& inout_clear_state,
-                            int32_t& inout_curtain_step);
+                            int32_t& inout_curtain_step,
+                            int32_t* inout_camera_x = nullptr,
+                            int32_t* inout_camera_vx = nullptr,
+                            int32_t* inout_round_counter = nullptr);
+
+    // 1:1 Lift of 0x00436fc0: Substage transition recovery, repositioning & object cleanup
+    void stage_advance(global_t* world,
+                       int32_t& inout_banner_timer,
+                       bool& inout_go_indicator,
+                       int32_t& inout_clear_state,
+                       int32_t* inout_camera_x = nullptr,
+                       int32_t* inout_camera_vx = nullptr);
 
     void set_difficulty(int32_t difficulty) { m_difficulty = difficulty; }
     int32_t get_difficulty() const { return m_difficulty; }

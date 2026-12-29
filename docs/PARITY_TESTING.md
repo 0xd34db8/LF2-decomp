@@ -100,3 +100,21 @@ python tools/verify_lfr_parity.py path\to\recordings --data-dir path\to\lf2 --ma
 ```
 
 Covered by unit tests in [`tools/tests/test_verify_lfr_parity.py`](../tools/tests/test_verify_lfr_parity.py) and by the self-contained 170-frame combat/projectile/weapon deterministic regression test (`test_multiframe_combat_projectile_weapon_replay_parity`) in [`lifted/tests/test_replay_system.cpp`](../lifted/tests/test_replay_system.cpp), which asserts identical frame-by-frame digests across repeated runs and exact frame-150 desync detection on a tampered checksum.
+
+### Full-Length Stock v2.0 Demo Parity Results (10/10 PASS)
+
+Running `python tools/verify_lfr_parity.py <recordings_dir> --data-dir <lf2_dir>` with no `--max-frames` cap verifies every frame and every 150-frame active-HP checkpoint across all 10 stock LF2 v2.0 demo recordings (**139,422 frames**, **934 / 934** HP checkpoints passed, **0** desyncs):
+
+| Demo | Mode | Frames Verified | 150-Frame HP Checkpoints | Final State Digest | Result |
+| :--- | :--- | ---: | ---: | :--- | :--- |
+| `Demo_1on1.lfr` | 1-on-1 Championship | `1527/1527` | `11/0` | `0x46cc1988a95df2d4` | PASS |
+| `Demo_2on2.lfr` | 2-on-2 Championship | `1301/1301` | `9/0` | `0xe0a0f1867d5b6c9a` | PASS |
+| `Demo_Battle.lfr` | Battle Mode | `6419/6419` | `43/0` | `0x958d195f9b9c6861` | PASS |
+| `Demo_Stage_1.lfr` | Stage Mode 1 | `11864/11864` | `80/0` | `0x04a9fb088806bcf7` | PASS |
+| `Demo_Stage_2.lfr` | Stage Mode 2 | `12117/12117` | `81/0` | `0x33ea78618448bfcf` | PASS |
+| `Demo_Stage_3.lfr` | Stage Mode 3 | `20199/20199` | `135/0` | `0x97f0a718e3855c54` | PASS |
+| `Demo_Stage_4.lfr` | Stage Mode 4 | `15891/15891` | `106/0` | `0xde82ec05a111f0af` | PASS |
+| `Demo_Stage_5.lfr` | Stage Mode 5 | `30982/30982` | `207/0` | `0x566cb28ce0da4c5e` | PASS |
+| `Demo_Survival.lfr` | Survival Stage | `35730/35730` | `239/0` | `0x5ebbeb0d364faa87` | PASS |
+| `Demo_VS.lfr` | VS Mode | `3392/3392` | `23/0` | `0x8d661d18ec7e3579` | PASS |
+| **Total** | **All 10 Stock Demos** | **`139422/139422`** | **`934/0`** | — | **10/10 PASS** |

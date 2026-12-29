@@ -1204,7 +1204,6 @@ void ai_control_object(global_t* world, int32_t ai_id, const ai_world_params_t& 
 
     copy_and_clear_keys(self);
     int32_t saved_target = target_id;
-    int32_t anchor_idx = -1;
 
     if (target_id >= 0) {
         // 7. Hazard & item scan (20..399)
@@ -1308,7 +1307,6 @@ void ai_control_object(global_t* world, int32_t ai_id, const ai_world_params_t& 
             int32_t target_state = static_cast<int32_t>(target->file->frames[target->frame_id1].state);
             int32_t self_state = static_cast<int32_t>(self->file->frames[self->frame_id1].state);
             uint32_t cid = self->file->id;
-            anchor_idx = target_id;
 
             // Obstacle breaker attack
             if (lf2_random(0x14, skill5 + 8) == 0 &&
@@ -1582,11 +1580,8 @@ void ai_control_object(global_t* world, int32_t ai_id, const ai_world_params_t& 
     }
 
     // 8. No-target edge fallback and special-move cancel (Firen / Dennis / Mark)
-    if (anchor_idx == -1 || self->follow_order == 0 ||
-        (world->objects[anchor_idx] && far_from(self, world->objects[anchor_idx]))) {
-        if (edge_flag == 1) {
-            self->click_left = 1;
-        }
+    if (self->follow_order == 0 && edge_flag == 1) {
+        self->click_left = 1;
     }
 
     uint32_t self_cid = self->file->id;
