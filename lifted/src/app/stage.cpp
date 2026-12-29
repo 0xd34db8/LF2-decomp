@@ -358,6 +358,81 @@ void stage_manager_t::prepare_battle_status(uint32_t stage_id, int32_t difficult
     m_phase_entries.clear();
 }
 
+// 1:1 Lift of 0x00436fc0: substage advance recovery, repositioning, AI reset & cleanup
+void stage_manager_t::stage_advance(global_t* world,
+                                    int32_t& inout_banner_timer,
+                                    bool& inout_go_indicator,
+                                    int32_t& inout_clear_state,
+                                    int32_t* inout_camera_x,
+                                    int32_t* inout_camera_vx)
+{
+    if (!world) return;
+
+    m_current_stage_id += 1;
+    inout_banner_timer = 70;
+    inout_clear_state = 0;
+    inout_go_indicator = false;
+    m_battle_phase_idx = -1;
+    m_survival_wave_idx = -1;
+    m_phase_cleared_flag = 1;
+    m_phase_entries.clear();
+    if (inout_camera_x) *inout_camera_x = 0;
+    if (inout_camera_vx) *inout_camera_vx = 0;
+
+    // Loop 1 (0..399): reposition and heal all active TYPE_CHARACTER entities
+    const int32_t z_span = m_bg_zmax - m_bg_zmin;
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_t* obj = world->objects[i];
+        if (world->is_object_exists[i] != 0 && obj && obj->file &&
+            obj->file->type == TYPE_CHARACTER) {
+            obj->x = lf2_random(0x10d, 30) + 50;
+            obj->x_position = static_cast<double>(obj->x);
+            obj->dark_hp += (m_difficulty + 2) * 50;
+            if (obj->dark_hp > obj->max_hp) {
+                obj->dark_hp = obj->max_hp;
+            }
+            obj->hp = obj->dark_hp;
+            obj->mp = 500;
+            if (obj->frame_id1 >= 9 && obj->frame_id1 <= 11) {
+                obj->frame_id1 = 0;
+            }
+            if (obj->frame_id1 >= 16 && obj->frame_id1 <= 18) {
+                obj->frame_id1 = 12;
+            }
+            obj->z = m_bg_zmin + (z_span > 0 ? lf2_random(0x10e, z_span) : 0);
+            obj->z_position = static_cast<double>(obj->z);
+        }
+    }
+
+    // Loop 2 (0..399): reset AI target coordinates
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_t* obj = world->objects[i];
+        if (obj) {
+            obj->ai_target_x = -1000;
+            obj->ai_target_z = -1000;
+        }
+    }
+
+    // Loop 3 (20..399): despawn unheld non-characters and cap clones per owner at 2
+    int32_t clone_counts[20]{};
+    for (uint32_t i = 20; i < MAX_OBJECTS; ++i) {
+        object_t* obj = world->objects[i];
+        if (world->is_object_exists[i] != 0 && obj && obj->file &&
+            obj->file->type >= 1 && obj->weapon_type >= 0) {
+            world->is_object_exists[i] = 0;
+        } else if (obj) {
+            const int32_t co = obj->clone;
+            if (co >= 0 && co < 20) {
+                if (clone_counts[co] >= 2) {
+                    world->is_object_exists[i] = 0;
+                } else {
+                    clone_counts[co]++;
+                }
+            }
+        }
+    }
+}
+
 // 1:1 Lift of 0x00437860: battle_status phase progression, ratio scaling & 2-pass respawn
 void stage_manager_t::step_battle_status(global_t* world,
                                          int32_t& inout_camera_bound,
@@ -365,13 +440,34 @@ void stage_manager_t::step_battle_status(global_t* world,
                                          int32_t& inout_banner_timer,
                                          bool& inout_go_indicator,
                                          int32_t& inout_clear_state,
-                                         int32_t& inout_curtain_step)
+                                         int32_t& inout_curtain_step,
+                                         int32_t* inout_camera_x,
+                                         int32_t* inout_camera_vx,
+                                         int32_t* inout_round_counter)
 {
-    (void)inout_clear_state;
-    (void)inout_curtain_step;
     if (!world) return;
 
     uint8_t slot_reserved[MAX_OBJECTS]{};
+
+    // Early return on post-clear curtain transition (DAT_00450ba8 > 2)
+    if (inout_clear_state > 2) {
+        if (inout_clear_state == 3) {
+            if (inout_round_counter) *inout_round_counter = 0;
+            if (inout_curtain_step < 21) {
+                inout_curtain_step += 1;
+                if (inout_curtain_step == 21) {
+                    if ((m_current_stage_id / 10) == 4) {
+                        m_cleared = true;
+                        return;
+                    }
+                    m_current_stage_id = ((m_current_stage_id / 10) * 5 + 5) * 2;
+                    if (inout_round_counter) *inout_round_counter = 0x15e;
+                    return;
+                }
+            }
+        }
+        return;
+    }
 
     if (m_battle_phase_idx == -1 && (m_current_stage_id % 10) == 0) {
         set_spawn_hero_bag_cursor(-1);
@@ -550,8 +646,139 @@ void stage_manager_t::step_battle_status(global_t* world,
         }
     }
 
-    if (inout_banner_timer > 0 && inout_banner_timer < 100) {
-        inout_banner_timer--;
+    // Exact 0x00438070..0x00438614: phase-clear banner, "GO ->", curtain & substage transition
+    auto run_curtain_close = [&]() {
+        inout_curtain_step += 1;
+        if (inout_curtain_step == 11) {
+            stage_advance(world, inout_banner_timer, inout_go_indicator, inout_clear_state,
+                          inout_camera_x, inout_camera_vx);
+        }
+    };
+
+    auto run_curtain_open_or_close = [&]() {
+        if (inout_curtain_step >= 11 && inout_curtain_step <= 20) {
+            inout_curtain_step += 1;
+            if (inout_curtain_step == 21) {
+                inout_curtain_step = 0;
+            }
+        } else if (inout_curtain_step > 0 && inout_curtain_step < 11) {
+            run_curtain_close();
+        }
+    };
+
+    auto run_go_check = [&]() {
+        if (inout_curtain_step != 0) {
+            run_curtain_open_or_close();
+            return;
+        }
+        const stage_definition_t* next_stg = get_stage(m_current_stage_id + 1);
+        const bool is_last_substage = (m_current_stage_id % 10 == 9) ||
+                                      (next_stg == nullptr || next_stg->phases.empty() ||
+                                       next_stg->phases[0].bound == -1);
+        if (is_last_substage) {
+            // LAB_004384d7: final substage cleared
+            if (inout_clear_state == 0) {
+                inout_clear_state = 1;
+            }
+            m_cleared = true;
+            inout_go_indicator = false;
+            inout_banner_timer = 0;
+            inout_curtain_step = 0;
+            return;
+        }
+
+        const int32_t cur_bound = (m_battle_phase_idx >= 0 && m_battle_phase_idx <= last_phase)
+                                      ? stg->phases[static_cast<size_t>(m_battle_phase_idx)].bound
+                                      : 0;
+        bool all_crossed = true;
+        for (int32_t i = 0; i < 20; ++i) {
+            object_t* obj = world->objects[i];
+            if (world->is_object_exists[i] != 0 && obj && obj->file &&
+                obj->file->type == TYPE_CHARACTER && obj->hp > 0 &&
+                obj->x < cur_bound) {
+                all_crossed = false;
+            }
+        }
+        if (!all_crossed) {
+            return;
+        }
+        inout_curtain_step = 1;
+        run_curtain_close();
+    };
+
+    auto run_go_or_curtain = [&]() {
+        if (inout_go_indicator) {
+            run_go_check();
+        } else {
+            run_curtain_open_or_close();
+        }
+    };
+
+    auto run_go_countdown = [&]() {
+        if (m_battle_phase_idx >= 0 && m_battle_phase_idx < 99 &&
+            (m_battle_phase_idx + 1) <= last_phase &&
+            stg->phases[static_cast<size_t>(m_battle_phase_idx)].bound ==
+                stg->phases[static_cast<size_t>(m_battle_phase_idx + 1)].bound &&
+            !inout_go_indicator) {
+            inout_banner_timer = 0;
+        }
+        inout_banner_timer -= 1;
+        if (inout_banner_timer == 101 || inout_banner_timer == 201) {
+            if (!inout_go_indicator) {
+                inout_banner_timer = 0;
+                run_go_or_curtain();
+            } else {
+                inout_banner_timer = 280;
+                run_go_check();
+            }
+        } else {
+            run_go_or_curtain();
+        }
+    };
+
+    if (m_phase_cleared_flag == 1 && inout_banner_timer == 0) {
+        if (!inout_go_indicator) {
+            inout_banner_timer = 169;
+            if (m_battle_phase_idx == last_phase) {
+                inout_go_indicator = true;
+                inout_player_x_bound = 0;
+            }
+            run_go_countdown();
+        } else {
+            run_go_check();
+        }
+    } else {
+        if (inout_banner_timer > 0 && inout_banner_timer < 100) {
+            inout_banner_timer -= 1;
+        }
+        if (inout_banner_timer >= 101 && inout_banner_timer <= 299) {
+            run_go_countdown();
+        } else {
+            run_go_or_curtain();
+        }
+    }
+
+    // LAB_00438614: Ally reserve negation based on whether any player in slots 0..19 is alive
+    bool any_player_alive_0_19 = false;
+    for (int32_t i = 0; i < 20; ++i) {
+        object_t* obj = world->objects[i];
+        if (world->is_object_exists[i] != 0 && obj && obj->file &&
+            obj->file->type == TYPE_CHARACTER && obj->hp > 0 && obj->team != 5) {
+            any_player_alive_0_19 = true;
+            break;
+        }
+    }
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_t* obj = world->objects[i];
+        if (world->is_object_exists[i] != 0 && obj && obj->file &&
+            obj->file->type == TYPE_CHARACTER && obj->team != 5) {
+            const int32_t res = obj->reserve;
+            if (any_player_alive_0_19) {
+                if (res < 0) obj->reserve = -res;
+            } else {
+                if (res >= 2) obj->reserve = -res;
+            }
+        }
     }
 }
 

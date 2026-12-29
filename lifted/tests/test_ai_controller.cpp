@@ -430,6 +430,42 @@ void test_ai_character_specials_and_weapons()
     std::cout << "    1:1 character specials (John/Firen/Firzen/Jan/Julian) & weapon decisions verified 100%!" << std::endl;
 }
 
+void test_no_target_edge_fallback_follow_order()
+{
+    std::cout << "[+] Testing 0x004094b0 no-target edge_flag fallback respects follow_order..." << std::endl;
+    global_t world{};
+    file_t hero_file{};
+    hero_file.id = DAVIS_DAT;
+    hero_file.type = TYPE_CHARACTER;
+    hero_file.frames[0].state = STATE_STANDING;
+
+    object_t leader, ally;
+    object_init(&leader);
+    object_init(&ally);
+    leader.file = &hero_file; leader.team = 1; leader.hp = 500; leader.x = 100; leader.z = 300;
+    ally.file = &hero_file;   ally.team = 1;   ally.hp = 500;   ally.x = 400;   ally.z = 300;
+    world.objects[0] = &leader; world.is_object_exists[0] = 1;
+    world.objects[20] = &ally;  world.is_object_exists[20] = 1;
+
+    ai_world_params_t params{};
+    params.mode = 1; // Stage mode sets edge_flag = 1 when ally.x > leader.x + 200
+    params.stage_width = 2000;
+
+    // follow_order == 1 (STAY): must NOT force click_left when no target exists
+    ally.follow_order = 1;
+    ally.click_left = 0;
+    ai_control_object(&world, 20, params);
+    assert(ally.click_left == 0);
+
+    // follow_order == 0: edge_flag == 1 MUST set click_left = 1 when no target exists
+    ally.follow_order = 0;
+    ally.click_left = 0;
+    ai_control_object(&world, 20, params);
+    assert(ally.click_left == 1);
+
+    std::cout << "    0x004094b0 no-target edge_flag fallback parity verified!" << std::endl;
+}
+
 int main()
 {
     std::cout << "=== Little Fighter 2 Artificial Intelligence Controller Tests ===" << std::endl;
@@ -439,6 +475,7 @@ int main()
     test_ai_combat_dodge();
     test_ai_control_object_behaviors();
     test_ai_character_specials_and_weapons();
+    test_no_target_edge_fallback_follow_order();
     std::cout << "[SUCCESS] All AI Controller tests passed with 100% precision!" << std::endl;
     return 0;
 }

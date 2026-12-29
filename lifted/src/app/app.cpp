@@ -1712,6 +1712,8 @@ void app_t::start_battle() {
     m_stage_go_blink = 0;
     m_stage_banner_timer = 0;
     m_stage_clear_timer = 0;
+    m_stage_clear_state = 0;
+    m_stage_curtain_step = 0;
     m_is_survival_stage = false;
     m_curtain_active = false;
 
@@ -2038,6 +2040,8 @@ void app_t::return_to_menu() {
     m_stage_go_blink = 0;
     m_stage_banner_timer = 0;
     m_stage_clear_timer = 0;
+    m_stage_clear_state = 0;
+    m_stage_curtain_step = 0;
     m_is_survival_stage = false;
     m_curtain_active = false;
 
@@ -2579,17 +2583,36 @@ void app_t::step_battle_frame() {
                     m_round_counter++;
                 }
             }
-        } else if (!any_player_alive || m_stage_mgr.is_stage_cleared()) {
+        } else if (!any_player_alive || m_stage_mgr.is_stage_cleared() || m_stage_clear_state > 0) {
             m_round_counter++;
-            if (!m_stage_mgr.is_stage_cleared() && m_round_counter == 80) {
-                m_fast_forward = false;
-                get_bgm_manager().pause();
-                play_ui_sound(SOUND_END);
-            }
-            if ((m_is_survival_stage || m_stage_mgr.is_stage_cleared()) && m_round_counter >= 100) {
-                m_curtain_active = true;
-                m_survival_mgr.reset();
-                m_survival_mgr.set_difficulty(static_cast<survival_difficulty_t>(std::clamp(m_difficulty, 0, 2)));
+            if (m_stage_mgr.is_battle_status_active()) {
+                if (m_stage_clear_state < 1 && m_round_counter == 80) {
+                    m_fast_forward = false;
+                    get_bgm_manager().pause();
+                    play_ui_sound(SOUND_END);
+                }
+                if (m_round_counter >= 144) {
+                    for (uint32_t p = 0; p < 8; ++p) {
+                        if (m_world.objects[p] &&
+                            (m_world.objects[p]->click_attack == 1 || m_world.objects[p]->click_jump == 1)) {
+                            if (m_stage_clear_state == 1) {
+                                m_stage_clear_state = 3;
+                            }
+                            break;
+                        }
+                    }
+                }
+            } else {
+                if (!m_stage_mgr.is_stage_cleared() && m_round_counter == 80) {
+                    m_fast_forward = false;
+                    get_bgm_manager().pause();
+                    play_ui_sound(SOUND_END);
+                }
+                if ((m_is_survival_stage || m_stage_mgr.is_stage_cleared()) && m_round_counter >= 100) {
+                    m_curtain_active = true;
+                    m_survival_mgr.reset();
+                    m_survival_mgr.set_difficulty(static_cast<survival_difficulty_t>(std::clamp(m_difficulty, 0, 2)));
+                }
             }
         }
     } else {
@@ -2821,11 +2844,13 @@ void app_t::step_battle_frame() {
                 obj->dark_hp = obj->join_hp;
                 obj->hp = obj->join_hp;
                 obj->join_hp = 0;
+                obj->join_reserve = 0;
                 obj->mp = 0;
                 if (obj->file->id >= 30 && obj->file->id <= 36) {
                     obj->pic_no_gain = 140;
                 }
                 obj->frame_id1 = 219;
+                obj->wait_counter = 0;
                 obj->shaking = 10;
                 int32_t ms = find_free_dynamic_slot();
                 file_t* ef = find_loaded_file(ETC_DAT);
@@ -2864,12 +2889,10 @@ void app_t::step_battle_frame() {
                     }
                 }
                 if (count > 0) {
-                    int32_t rx = (sum_x / count) + lf2_random(0, 51) - 26;
-                    int32_t rz = (sum_z / count) + lf2_random(0, 31) - 16;
-                    obj->x = rx;
-                    obj->z = rz;
-                    obj->x_position = static_cast<double>(rx);
-                    obj->z_position = static_cast<double>(rz);
+                    const double rx = static_cast<double>(sum_x / count) + static_cast<double>(lf2_random(0x90, 51)) - 26.0;
+                    const double rz = static_cast<double>(sum_z / count) + static_cast<double>(lf2_random(0x91, 31)) - 16.0;
+                    obj->x_position = rx;
+                    obj->z_position = rz;
                 }
                 obj->y = -300;
                 obj->y_position = -300.0;
@@ -2988,10 +3011,16 @@ void app_t::step_battle_frame() {
     apply_camera_and_stage_bounds();
 
     if (m_selected_mode == MODE_STAGE && m_stage_mgr.is_battle_status_active()) {
-        int32_t cs = 0;
-        int32_t cur = 0;
+        const int32_t prev_clear = m_stage_clear_state;
         m_stage_mgr.step_battle_status(&m_world, m_stage_camera_bound, m_stage_player_x_bound,
-                                       m_stage_banner_timer, m_stage_go_indicator, cs, cur);
+                                       m_stage_banner_timer, m_stage_go_indicator,
+                                       m_stage_clear_state, m_stage_curtain_step,
+                                       &m_camera.x, &m_camera_vx, &m_round_counter);
+        if (prev_clear == 0 && m_stage_clear_state == 1 && m_round_counter == 1) {
+            m_fast_forward = false;
+            get_bgm_manager().pause();
+            play_ui_sound(SOUND_END);
+        }
     }
 
     if (m_selected_mode == MODE_BATTLE) {
@@ -3166,7 +3195,7 @@ void app_t::step_battle_frame() {
                     if ((nstate == 3000 || nstate == 1002 || nstate == 3006) &&
                         of->id != FIRZEN_BALL_DAT && of->id != BAT_BALL_DAT) {
                         if (obj->click_up != 0 && obj->click_down == 0) no->z_velocity = -2.5;
-                        else if (obj->click_down != 0) no->z_velocity = 2.5;
+                        else if (obj->click_down != 0 && obj->click_up == 0) no->z_velocity = 2.5;
                         if (of->id == FIREN_FLAME_DAT) no->z_velocity *= 0.25;
                     }
                 }
@@ -4951,6 +4980,8 @@ bool app_t::start_replay_playback(const std::string& filepath) {
     m_stage_go_indicator = false;
     m_stage_banner_timer = 0;
     m_stage_clear_timer = 0;
+    m_stage_clear_state = 0;
+    m_stage_curtain_step = 0;
     m_curtain_active = false;
     if (m_replay_player.get_format() == replay_format_t::AUTHENTIC_V2_RAW &&
         m_selected_mode == MODE_STAGE) {

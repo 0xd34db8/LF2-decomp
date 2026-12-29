@@ -1187,6 +1187,227 @@ void test_battle_status_phase_and_reinforcements()
     std::cout << "    0x00437860 phase advance, ratio cap & 2-pass reinforcement respawn verified!" << std::endl;
 }
 
+void test_stage_advance_curtain_and_reserve_negation()
+{
+    std::cout << "[+] Testing 0x00437860/0x00436fc0 GO->, curtain, stage_advance & reserve negation..." << std::endl;
+    stage_manager_t mgr;
+    assert(mgr.parse_stage_text(
+        "<stage> id: 0\n"
+        "  <phase> bound: 900\n"
+        "    id: 30 hp: 50 times: 1\n"
+        "  <phase_end>\n"
+        "<stage_end>\n"
+        "<stage> id: 1\n"
+        "  <phase> bound: 1000\n"
+        "    id: 30 hp: 50 times: 1\n"
+        "  <phase_end>\n"
+        "<stage_end>\n"));
+
+    global_t world{};
+    std::vector<std::unique_ptr<object_t>> pool;
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        pool.push_back(std::make_unique<object_t>());
+        object_init(pool.back().get());
+        world.objects[i] = pool.back().get();
+    }
+    auto f_hero = std::make_unique<file_t>(); f_hero->id = DAVIS_DAT; f_hero->type = TYPE_CHARACTER;
+    auto f_bandit = std::make_unique<file_t>(); f_bandit->id = BANDIT_DAT; f_bandit->type = TYPE_CHARACTER;
+    auto f_stick = std::make_unique<file_t>(); f_stick->id = STICK_DAT; f_stick->type = TYPE_LIGHT_WEAPON;
+    world.files[0] = f_hero.get();
+    world.files[1] = f_bandit.get();
+    world.files[2] = f_stick.get();
+
+    // Player in slot 0 with damaged HP and custom AI target
+    world.is_object_exists[0] = 1;
+    world.objects[0]->file = f_hero.get();
+    world.objects[0]->team = 1;
+    world.objects[0]->max_hp = 500;
+    world.objects[0]->dark_hp = 200;
+    world.objects[0]->hp = 180;
+    world.objects[0]->x = 400;
+    world.objects[0]->x_position = 400.0;
+    world.objects[0]->frame_id1 = 10; // running 9..11 -> reset to 0
+    world.objects[0]->ai_target_x = 123;
+    world.objects[0]->ai_target_z = 456;
+
+    // 3 clones owned by slot 0 (cap is 2) and 1 unheld weapon (must despawn)
+    for (int c = 25; c <= 27; ++c) {
+        world.is_object_exists[c] = 1;
+        world.objects[c]->file = f_hero.get();
+        world.objects[c]->team = 1;
+        world.objects[c]->clone = 0;
+        world.objects[c]->weapon_type = -1; // skip non-character branch
+    }
+    world.is_object_exists[28] = 1;
+    world.objects[28]->file = f_stick.get();
+    world.objects[28]->weapon_type = 0; // unheld weapon
+
+    // Ally with reserve >= 2 and ally with reserve == 1
+    world.is_object_exists[29] = 1;
+    world.objects[29]->file = f_bandit.get();
+    world.objects[29]->team = 1;
+    world.objects[29]->reserve = 3;
+    world.objects[29]->clone = -1;
+    world.is_object_exists[30] = 1;
+    world.objects[30]->file = f_bandit.get();
+    world.objects[30]->team = 1;
+    world.objects[30]->reserve = 1;
+    world.objects[30]->clone = -1;
+
+    mgr.prepare_battle_status(0, 0, 2400, 350, 470);
+    int32_t cam_bound = 0, x_bound = 0, banner = 0, clear_st = 0, curtain = 0;
+    int32_t cam_x = 500, cam_vx = 12;
+    bool go_ind = false;
+
+    // Step 1: spawns phase 0 bandit
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    assert(mgr.get_battle_phase_idx() == 0);
+    // Kill spawned bandit
+    for (uint32_t i = 20; i < MAX_OBJECTS; ++i) {
+        if (world.is_object_exists[i] && world.objects[i]->team == 5) {
+            world.is_object_exists[i] = 0;
+        }
+    }
+
+    // Step 2: phase cleared with banner==0 -> starts GO-> countdown (169 -> 168)
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    assert(go_ind == true && x_bound == 0 && banner == 168);
+
+    // Countdown 168 -> 101 wraps to 280
+    while (banner != 280) {
+        mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    }
+    assert(go_ind == true && curtain == 0);
+
+    // Player x < cur_bound (900) blocks curtain close
+    assert(world.objects[0]->x < 900);
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    assert(curtain == 0);
+
+    // Cross cur_bound -> curtain closes 1..10, at step 11 calls stage_advance (0x00436fc0)
+    world.objects[0]->x = 900;
+    world.objects[0]->x_position = 900.0;
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    assert(curtain == 2); // set to 1 then run_curtain_close increments to 2
+    while (curtain < 11) {
+        mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    }
+    assert(mgr.get_current_stage_id() == 1);
+    assert(banner == 70 && go_ind == false && clear_st == 0);
+    assert(cam_x == 0 && cam_vx == 0);
+    assert(world.objects[0]->x >= 50 && world.objects[0]->x < 80);
+    assert(world.objects[0]->dark_hp == 300 && world.objects[0]->hp == 300); // +(0+2)*50 = +100
+    assert(world.objects[0]->frame_id1 == 0);
+    assert(world.objects[0]->ai_target_x == -1000 && world.objects[0]->ai_target_z == -1000);
+    assert(world.is_object_exists[28] == 0); // unheld weapon despawned
+    int32_t alive_clones = world.is_object_exists[25] + world.is_object_exists[26] + world.is_object_exists[27];
+    assert(alive_clones == 2); // clone cap = 2
+
+    // Curtain opens 11..20 -> resets to 0
+    while (curtain != 0) {
+        mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    }
+    // Verify ally reserve negation when no player in slots 0..19 is alive
+    world.objects[0]->hp = 0;
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    assert(world.objects[29]->reserve == -3); // reserve >= 2 negated
+    assert(world.objects[30]->reserve == 1);  // reserve == 1 unchanged
+
+    // Re-enable slot 0 alive -> negative reserve flips back positive
+    world.objects[0]->hp = 100;
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    assert(world.objects[29]->reserve == 3);
+
+    // Clear final substage (id: 1) -> sets clear_state = 1 (0x004384d7)
+    for (uint32_t i = 20; i < MAX_OBJECTS; ++i) {
+        if (world.is_object_exists[i] && world.objects[i]->team == 5) {
+            world.is_object_exists[i] = 0;
+        }
+    }
+    banner = 0;
+    mgr.step_battle_status(&world, cam_bound, x_bound, banner, go_ind, clear_st, curtain, &cam_x, &cam_vx);
+    assert(clear_st == 1 && mgr.is_stage_cleared() && go_ind == false && banner == 0);
+
+    std::cout << "    0x00437860/0x00436fc0 GO->, curtain, stage_advance & reserve negation verified!" << std::endl;
+}
+
+void test_stage_join_rescue_and_reserve_respawn()
+{
+    std::cout << "[+] Testing 0x0041bc90 join_hp rescue & ally reserve respawn float-only update..." << std::endl;
+    auto app = std::make_unique<app_t>();
+    app->set_selected_mode(MODE_STAGE);
+    global_t& world = app->get_world();
+    object_t* objs = app->get_fighters();
+    for (uint32_t i = 0; i < MAX_OBJECTS; ++i) {
+        object_init(&objs[i]);
+        world.objects[i] = &objs[i];
+    }
+    auto f_hero = std::make_unique<file_t>(); f_hero->id = DAVIS_DAT; f_hero->type = TYPE_CHARACTER;
+    auto f_bandit = std::make_unique<file_t>(); f_bandit->id = BANDIT_DAT; f_bandit->type = TYPE_CHARACTER;
+    f_bandit->frames[230].state = STATE_LYING;
+    f_bandit->frames[230].wait = 5;
+    f_bandit->frames[230].next = 230;
+    f_bandit->frames[212].state = STATE_JUMPING;
+    f_bandit->frames[212].wait = 5;
+    f_bandit->frames[212].next = 212;
+    f_hero->frames[0].state = STATE_STANDING;
+    f_hero->frames[0].wait = 5;
+    world.files[0] = f_hero.get();
+    world.files[1] = f_bandit.get();
+
+    // Alive player teammate at (500, 300)
+    world.is_object_exists[0] = 1;
+    objs[0].file = f_hero.get();
+    objs[0].team = 1;
+    objs[0].hp = 500;
+    objs[0].x = 500; objs[0].z = 300;
+    objs[0].x_position = 500.0; objs[0].z_position = 300.0;
+    objs[0].x_velocity = 0.0; objs[0].y_velocity = 0.0; objs[0].z_velocity = 0.0;
+
+    // Dying team-5 unit with join_hp & join_reserve -> clears join_reserve and wait_counter
+    world.is_object_exists[20] = 1;
+    objs[20].file = f_bandit.get();
+    objs[20].team = 5;
+    objs[20].hp = 0;
+    objs[20].join_hp = 250;
+    objs[20].join_reserve = 4;
+    objs[20].blink_time = 2;
+    objs[20].wait_counter = 3;
+    objs[20].frame_id1 = 230;
+    objs[20].x = 200; objs[20].z = 250;
+    objs[20].x_position = 200.0; objs[20].z_position = 250.0;
+    objs[20].x_velocity = 0.0; objs[20].y_velocity = 0.0; objs[20].z_velocity = 0.0;
+
+    // Dying ally with reserve >= 2 -> updates float x_position/z_position near teammate
+    world.is_object_exists[21] = 1;
+    objs[21].file = f_bandit.get();
+    objs[21].team = 1;
+    objs[21].hp = 0;
+    objs[21].join_hp = 0;
+    objs[21].reserve = 3;
+    objs[21].blink_time = 2;
+    objs[21].frame_id1 = 230;
+    objs[21].x = 123; objs[21].z = 111;
+    objs[21].x_position = 123.0; objs[21].z_position = 111.0;
+    objs[21].x_velocity = 0.0; objs[21].y_velocity = 0.0; objs[21].z_velocity = 0.0;
+
+    app->step_battle_frame();
+
+    assert(objs[20].team == 1);
+    assert(objs[20].hp == 250 && objs[20].dark_hp == 250 && objs[20].max_hp == 250);
+    assert(objs[20].reserve == 4 && objs[20].join_hp == 0 && objs[20].join_reserve == 0);
+    assert(objs[20].wait_counter == 0 && objs[20].frame_id1 == 219);
+
+    assert(objs[21].reserve == 2);
+    assert(objs[21].hp == objs[21].max_hp && objs[21].frame_id1 == 212);
+    assert(objs[21].y == -300 && objs[21].y_position == -300.0);
+    // Average of surviving team-1 teammates: slot 0 (500, 300) and rescued slot 20 (200, 250) -> (350, 275)
+    assert(objs[21].x_position >= 324.0 && objs[21].x_position <= 375.0);
+    assert(objs[21].z_position >= 259.0 && objs[21].z_position <= 289.0);
+
+    std::cout << "    0x0041bc90 join_hp rescue & ally reserve respawn verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -1199,6 +1420,8 @@ int main(int argc, char* argv[])
     test_hud_overlays_loading_and_charmenu();
     test_spawn_unit_parity();
     test_battle_status_phase_and_reinforcements();
+    test_stage_advance_curtain_and_reserve_negation();
+    test_stage_join_rescue_and_reserve_respawn();
     test_app_manifest_and_bgm_wiring();
     test_render_scene_scoreboard_and_recording_notify();
     test_menu_input_reset_and_mouse_navigation();

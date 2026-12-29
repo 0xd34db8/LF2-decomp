@@ -1191,7 +1191,7 @@ void global_t::does_attack_success(uint32_t attacker_id, uint32_t injured_id, ui
                     can_rescue = true;
                 }
                 int32_t h_id = attacker->holder_id;
-                if (attacker->weapon_type != 0 && h_id >= 0 && h_id < static_cast<int32_t>(MAX_OBJECTS) &&
+                if (attacker->weapon_type < 0 && h_id >= 0 && h_id < static_cast<int32_t>(MAX_OBJECTS) &&
                     is_object_exists[h_id]) {
                     object_t* holder = objects[h_id];
                     if (holder && holder->file->type == TYPE_CHARACTER && holder->team != 5) {

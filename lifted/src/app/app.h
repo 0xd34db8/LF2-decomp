@@ -626,8 +626,10 @@ private:
     int32_t         m_stage_player_x_bound{0};  // DAT_00450bb4
     bool            m_stage_go_indicator{false};
     int32_t         m_stage_go_blink{0};
-    int32_t         m_stage_banner_timer{0};
+    int32_t         m_stage_banner_timer{0};    // DAT_00450b9c
     int32_t         m_stage_clear_timer{0};
+    int32_t         m_stage_clear_state{0};     // DAT_00450ba8
+    int32_t         m_stage_curtain_step{0};    // DAT_00450ba4
     bool            m_is_survival_stage{false};
     bool            m_curtain_active{false};
 
