@@ -5,6 +5,7 @@
 #include <fstream>
 #include <vector>
 #include "audio/bgm.h"
+#include "app/app.h"
 
 using namespace lf2;
 
@@ -336,6 +337,58 @@ void test_bgm_lifecycle_and_verified_primitives()
     std::cout << "    All 6 BGM lifecycle primitives verified 1:1!" << std::endl;
 }
 
+void test_app_scene_bgm_transitions_and_malformed_wav()
+{
+    std::cout << "[+] Testing App Menu/Battle/Pause/Return BGM Transitions & Malformed WAV Safety..." << std::endl;
+
+    // Malformed WAV must fail cleanly without crashing or leaving stale PCM
+    const std::string bad_wav = "_test_bgm_corrupt_tmp.wav";
+    {
+        std::ofstream out(bad_wav, std::ios::binary);
+        out << "NOT_A_VALID_RIFF_WAVE_FILE";
+    }
+    bgm_manager_t local_bgm;
+    assert(local_bgm.init());
+    assert(local_bgm.load(bad_wav) == false);
+    assert(local_bgm.has_decoded_pcm() == false);
+    std::remove(bad_wav.c_str());
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    auto& bgm = get_bgm_manager();
+    bgm.set_enabled(true);
+    assert(bgm.get_current_track_path() == "bgm/main.wma");
+
+    // Simulate entering battle on a stage track, pausing with F1, resuming, and exiting via ESC
+    bgm.play("bgm/stage4.wma");
+    app.change_scene(scene_t::BATTLE);
+    app.send_vk_down(VK_LF2_F1);
+    app.step_battle_frame(); // phase 1 -> latched on next phase 0
+    app.step_battle_frame();
+    assert(app.is_battle_paused() == true);
+    assert(bgm.is_paused() == true);
+
+    app.send_vk_down(VK_LF2_F1);
+    app.step_battle_frame();
+    app.step_battle_frame();
+    assert(app.is_battle_paused() == false);
+    assert(bgm.is_paused() == false);
+
+    // Exiting battle via ESC restores main menu theme and clears pause state
+    app.send_vk_down(VK_LF2_ESCAPE);
+    app.update();
+    assert(app.get_scene() == scene_t::MODE_SELECT);
+    assert(app.is_battle_paused() == false);
+    assert(bgm.is_paused() == false);
+    assert(bgm.get_current_track_path() == "bgm/main.wma");
+
+    app.shutdown();
+    std::cout << "    App BGM transitions & malformed WAV safety verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -352,7 +405,8 @@ int main(int argc, char* argv[])
     test_stream_mixing_and_looping();
     test_authentic_wma_loading();
     test_bgm_lifecycle_and_verified_primitives();
+    test_app_scene_bgm_transitions_and_malformed_wav();
 
-    std::cout << "\n>>> ALL 8 BGM SYSTEM TESTS PASSED SUCCESSFULLY! <<<\n" << std::endl;
+    std::cout << "\n>>> ALL 9 BGM SYSTEM TESTS PASSED SUCCESSFULLY! <<<\n" << std::endl;
     return 0;
 }

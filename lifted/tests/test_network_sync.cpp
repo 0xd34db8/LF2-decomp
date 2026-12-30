@@ -594,6 +594,106 @@ void test_app_net_lobby_handshake_and_exit() {
     std::cout << "    app_t Net Lobby handshake, IP typing & EXIT banner verified!" << std::endl;
 }
 
+void test_app_loopback_multi_frame_battle_and_disconnect() {
+    std::cout << "[+] Testing app_t Loopback Multi-Frame Battle Exchange & Graceful Disconnect..." << std::endl;
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+
+    app_t host_app;
+    app_t client_app;
+    assert(host_app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+    assert(client_app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    // Handshake over loopback
+    uint16_t port = 12385;
+    bool hosting = false;
+    for (int i = 0; i < 10; ++i) {
+        if (host_app.net_lobby_start_host(static_cast<uint16_t>(port + i))) {
+            port = static_cast<uint16_t>(port + i);
+            hosting = true;
+            break;
+        }
+    }
+    assert(hosting);
+
+    bool client_ok = false;
+    std::thread ct([&]() {
+        client_ok = client_app.net_lobby_connect_client("127.0.0.1", port);
+    });
+    bool host_ok = false;
+    for (int tries = 0; tries < 200 && !host_ok; ++tries) {
+        host_ok = host_app.net_lobby_poll_host_accept();
+        if (!host_ok) SDL_Delay(5);
+    }
+    ct.join();
+    assert(host_ok && client_ok);
+
+    // Prepare identical synthetic fighters on both sides for deterministic lockstep
+    file_t dummy{};
+    dummy.id = 11;
+    dummy.type = TYPE_CHARACTER;
+    dummy.frames[0].present = 1;
+    dummy.frames[0].state = 0;
+    dummy.frames[0].wait = 5;
+    dummy.frames[0].next = 0;
+
+    auto setup_world = [&](app_t& app, int32_t local_slot) {
+        app.set_selected_mode(MODE_VS);
+        app.set_slot_config(0, true, local_slot == 0, 1, 1);
+        app.set_slot_config(1, true, local_slot == 1, 1, 2);
+        global_t& w = app.get_world();
+        object_t* objs = app.get_fighters();
+        std::memset(w.is_object_exists, 0, sizeof(w.is_object_exists));
+        for (int i = 0; i < 2; ++i) {
+            object_init(&objs[i]);
+            objs[i].file = &dummy;
+            objs[i].hp = 500;
+            objs[i].dark_hp = 500;
+            objs[i].max_hp = 500;
+            objs[i].mp = 500;
+            objs[i].team = static_cast<uint32_t>(i + 1);
+            objs[i].owner = static_cast<uint32_t>(i);
+            objs[i].x = (i == 0) ? 200 : 500;
+            objs[i].x_position = static_cast<double>(objs[i].x);
+            w.objects[i] = &objs[i];
+            w.is_object_exists[i] = 1;
+        }
+        app.change_scene(scene_t::BATTLE);
+    };
+
+    setup_world(host_app, 0);
+    setup_world(client_app, 1);
+
+    // Run 10 synchronized lockstep frames (5 phase-0 network exchanges) on loopback threads
+    std::thread client_sim([&]() {
+        for (int f = 0; f < 10; ++f) {
+            client_app.step_battle_frame();
+            assert(client_app.get_last_net_sync() == SyncResult::OK);
+        }
+    });
+    for (int f = 0; f < 10; ++f) {
+        host_app.step_battle_frame();
+        assert(host_app.get_last_net_sync() == SyncResult::OK);
+    }
+    client_sim.join();
+
+    // Verify ESC on client returns to MODE_SELECT and sends "Client want to EXIT."
+    client_app.send_vk_down(VK_LF2_ESCAPE);
+    client_app.update();
+    assert(client_app.get_scene() == scene_t::MODE_SELECT);
+    char exit_buf[64]{};
+    SDL_Delay(20);
+    int r = host_app.get_owned_network_manager().receive_raw(exit_buf, sizeof(exit_buf) - 1);
+    assert(r >= 20 && std::strncmp(exit_buf, "Client want to EXIT.", 20) == 0);
+
+    host_app.send_vk_down(VK_LF2_ESCAPE);
+    host_app.update();
+    assert(host_app.get_scene() == scene_t::MODE_SELECT);
+
+    client_app.shutdown();
+    host_app.shutdown();
+    std::cout << "    10-frame loopback lockstep battle & ESC graceful disconnect verified!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -607,6 +707,7 @@ int main(int argc, char* argv[]) {
     test_lobby_input_state_machine();
     test_handshake_codec_async_accept_and_exit();
     test_app_net_lobby_handshake_and_exit();
+    test_app_loopback_multi_frame_battle_and_disconnect();
 
     std::cout << "[SUCCESS] All Network Sync & Lockstep Protocol tests passed with 100% precision!" << std::endl;
     return 0;

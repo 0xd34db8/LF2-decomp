@@ -1408,6 +1408,129 @@ void test_stage_join_rescue_and_reserve_respawn()
     std::cout << "    0x0041bc90 join_hp rescue & ally reserve respawn verified!" << std::endl;
 }
 
+void test_live_ux_fixes_stage_clear_tournament_battle_setup_and_keys()
+{
+    std::cout << "[+] Testing live UX fixes (Stage clear, keys, focus-lost, repeat, clicks, 2P input, F11)..." << std::endl;
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    // 1. Extended key mapping via SDL events (Insert/Delete/Home/End/PageUp/PageDown/CapsLock)
+    auto push_key = [](SDL_Keycode sym, bool down, uint8_t repeat = 0) {
+        SDL_Event ev{};
+        ev.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+        ev.key.keysym.sym = sym;
+        ev.key.repeat = repeat;
+        SDL_PushEvent(&ev);
+    };
+    push_key(SDLK_INSERT, true);
+    push_key(SDLK_HOME, true);
+    push_key(SDLK_PAGEDOWN, true);
+    push_key(SDLK_CAPSLOCK, true);
+    app.process_events();
+    assert(app.is_key_down(VK_LF2_INSERT));
+    assert(app.is_key_down(VK_LF2_HOME));
+    assert(app.is_key_down(VK_LF2_PAGEDOWN));
+    assert(app.is_key_down(VK_LF2_CAPSLOCK));
+
+    // 2. SDL_WINDOWEVENT_FOCUS_LOST clears stuck keys
+    SDL_Event focus_ev{};
+    focus_ev.type = SDL_WINDOWEVENT;
+    focus_ev.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+    SDL_PushEvent(&focus_ev);
+    app.process_events();
+    assert(!app.is_key_down(VK_LF2_INSERT));
+
+    // 3. Key repeat must not double-toggle F10 dev debugger
+    app.set_key_state('A', 'u');
+    push_key(SDLK_a, true, 0);
+    push_key(SDLK_b, true, 0);
+    push_key(SDLK_c, true, 0);
+    app.process_events();
+    assert(app.is_dev_mode_enabled());
+    push_key(SDLK_F10, true, 0);
+    app.process_events();
+    assert(app.is_frame_debugger_active() == true);
+    push_key(SDLK_F10, true, 1); // repeat event ignored
+    app.process_events();
+    assert(app.is_frame_debugger_active() == true);
+
+    // 4. F11 via on_key_down followed by render_recording_notify must NOT double-step volume
+    const int32_t v0 = app.get_volume_level();
+    app.send_vk_down(VK_LF2_F11);
+    app.render_recording_notify();
+    assert(app.get_volume_level() == v0 - 50);
+
+    // 5. Tournament mouse click outside Start button does NOT start tournament; inside Start button DOES
+    app.enter_tournament_scene(MODE_1ON1);
+    app.reset_input();
+    app.set_mouse_state(10, 10, true);
+    app.update();
+    assert(app.get_tournament_manager().get_state() == tournament_state_t::SELECT);
+    app.set_mouse_state(10, 10, false);
+    app.update();
+    app.set_mouse_state(350, 475, true);
+    app.update();
+    assert(app.get_tournament_manager().get_state() == tournament_state_t::LADDER);
+
+    // 6. Battle Mode Setup mouse click on Fight! (y=355) launches LOADING; row 0 switches team
+    app.enter_battle_setup();
+    app.reset_input();
+    app.set_mouse_state(300, 140, true); // row 0 (Editing Team)
+    app.update();
+    assert(app.get_scene() == scene_t::BATTLE_SETUP);
+    app.set_mouse_state(300, 140, false);
+    app.update();
+    app.set_mouse_state(300, 355, true); // row 5 (Fight!)
+    app.update();
+    assert(app.get_scene() == scene_t::LOADING);
+
+    // 7. Stage Mode final-stage clear sets is_stage_cleared() and advances round counter
+    app.set_selected_mode(MODE_STAGE);
+    app.get_stage_manager().parse_stage_text("<stage> id: 40\n<phase> bound: 900\n<phase_end>\n<stage_end>\n");
+    app.get_stage_manager().start_stage(40, &app.get_world());
+    app.set_round_counter(0);
+    file_t fighter_f{};
+    fighter_f.id = DAVIS_DAT;
+    fighter_f.type = TYPE_CHARACTER;
+    fighter_f.frames[0].present = 1;
+    fighter_f.frames[0].wait = 5;
+    fighter_f.frames[0].next = 0;
+    object_t* objs = app.get_fighters();
+    std::memset(app.get_world().is_object_exists, 0, sizeof(app.get_world().is_object_exists));
+    object_init(&objs[0]);
+    objs[0].file = &fighter_f;
+    objs[0].hp = 500; objs[0].dark_hp = 500; objs[0].max_hp = 500; objs[0].team = 1; objs[0].owner = 0;
+    app.get_world().objects[0] = &objs[0];
+    app.get_world().is_object_exists[0] = 1;
+    app.step_battle_frame();
+    assert(app.get_stage_manager().is_stage_cleared() == true);
+    assert(app.get_round_counter() == 1);
+    app.step_battle_frame();
+    assert(app.get_round_counter() == 2); // no soft-lock at 1!
+
+    // 8. Simultaneous 2-player keyboard input dispatches cleanly to both fighters
+    app.set_selected_mode(MODE_VS);
+    app.set_slot_config(0, true, true, 1, 1);
+    app.set_slot_config(1, true, true, 1, 2);
+    object_init(&objs[1]);
+    objs[1].file = &fighter_f;
+    objs[1].hp = 500; objs[1].dark_hp = 500; objs[1].max_hp = 500; objs[1].team = 2; objs[1].owner = 1;
+    app.get_world().objects[1] = &objs[1];
+    app.get_world().is_object_exists[1] = 1;
+    app.reset_input();
+    app.set_key_state(static_cast<uint8_t>(app.get_control_config().players[0].keys[4]), 'd'); // P1 Right
+    app.set_key_state(static_cast<uint8_t>(app.get_control_config().players[1].keys[3]), 'd'); // P2 Left
+    app.step_battle_frame();
+    app.step_battle_frame();
+    assert(objs[0].click_right == 1);
+    assert(objs[1].click_left == 1);
+
+    app.shutdown();
+    std::cout << "    All live UX fixes verified!" << std::endl;
+}
+
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -1427,6 +1550,7 @@ int main(int argc, char* argv[])
     test_menu_input_reset_and_mouse_navigation();
     test_charmenu_gating_arena_difficulty_and_demo();
     test_stage_survival_bounds_and_curtain();
+    test_live_ux_fixes_stage_clear_tournament_battle_setup_and_keys();
     std::cout << "[SUCCESS] All Stage Mode & Menu Management tests passed with 100% precision!" << std::endl;
     return 0;
 }
