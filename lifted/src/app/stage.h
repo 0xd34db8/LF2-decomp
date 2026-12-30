@@ -124,6 +124,7 @@ public:
     uint32_t get_current_stage_id() const { return m_current_stage_id; }
     uint32_t get_current_phase_index() const { return m_current_phase; }
     bool is_stage_cleared() const { return m_cleared; }
+    void mark_cleared() { m_cleared = true; }
     bool is_stage_failed() const { return m_failed; }
     size_t get_stage_count() const { return m_stages.size(); }
     const stage_definition_t* get_stage(uint32_t stage_id) const;

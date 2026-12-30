@@ -83,6 +83,10 @@ bool bgm_manager_t::init()
     }
 
 #ifdef _WIN32
+    HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (com_hr == S_OK || com_hr == S_FALSE) {
+        m_com_initialized = true;
+    }
     HRESULT hr = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
     if (FAILED(hr)) {
         std::cerr << "[LF2 BGM] Warning: MFStartup failed: 0x" << std::hex << hr << std::dec << std::endl;
@@ -108,6 +112,10 @@ void bgm_manager_t::cleanup()
 #ifdef _WIN32
     if (m_initialized) {
         MFShutdown();
+    }
+    if (m_com_initialized) {
+        CoUninitialize();
+        m_com_initialized = false;
     }
 #endif
 
@@ -200,56 +208,64 @@ bool bgm_manager_t::decode_file_to_pcm(const std::string& path, std::vector<uint
     // Convert UTF-8 to UTF-16 wide string for MFCreateSourceReaderFromURL
     int wlen = MultiByteToWideChar(CP_UTF8, 0, resolved.c_str(), -1, nullptr, 0);
     if (wlen <= 0) return false;
-    std::wstring wpath(wlen, 0);
+    std::wstring wpath(static_cast<size_t>(wlen), 0);
     MultiByteToWideChar(CP_UTF8, 0, resolved.c_str(), -1, &wpath[0], wlen);
+    if (!wpath.empty() && wpath.back() == L'\0') {
+        wpath.pop_back();
+    }
 
     IMFSourceReader* reader = nullptr;
     HRESULT hr = MFCreateSourceReaderFromURL(wpath.c_str(), nullptr, &reader);
-    if (FAILED(hr) || !reader) {
-        // Fallback: try relative path directly
-        return false;
-    }
+    if (SUCCEEDED(hr) && reader) {
+        bool type_ok = false;
+        IMFMediaType* partialType = nullptr;
+        if (SUCCEEDED(MFCreateMediaType(&partialType))) {
+            partialType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+            partialType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+            partialType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+            partialType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
+            partialType->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+            partialType->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
+            partialType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 44100 * 4);
 
-    IMFMediaType* partialType = nullptr;
-    if (SUCCEEDED(MFCreateMediaType(&partialType))) {
-        partialType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
-        partialType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
-        partialType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
-        partialType->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
-        partialType->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
-        partialType->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
-        partialType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 44100 * 4);
-
-        reader->SetCurrentMediaType((DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM, nullptr, partialType);
-        partialType->Release();
-    }
-
-    while (true) {
-        DWORD streamIndex = 0, flags = 0;
-        LONGLONG timestamp = 0;
-        IMFSample* sample = nullptr;
-        hr = reader->ReadSample((DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, &streamIndex, &flags, &timestamp, &sample);
-        if (FAILED(hr)) break;
-        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
-        if (sample) {
-            IMFMediaBuffer* buffer = nullptr;
-            if (SUCCEEDED(sample->ConvertToContiguousBuffer(&buffer))) {
-                BYTE* audioData = nullptr;
-                DWORD maxLength = 0, currentLength = 0;
-                if (SUCCEEDED(buffer->Lock(&audioData, &maxLength, &currentLength))) {
-                    out_pcm.insert(out_pcm.end(), audioData, audioData + currentLength);
-                    buffer->Unlock();
-                }
-                buffer->Release();
-            }
-            sample->Release();
+            HRESULT mt_hr = reader->SetCurrentMediaType(
+                (DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM, nullptr, partialType);
+            type_ok = SUCCEEDED(mt_hr);
+            partialType->Release();
         }
-    }
 
-    reader->Release();
+        if (type_ok) {
+            while (true) {
+                DWORD streamIndex = 0, flags = 0;
+                LONGLONG timestamp = 0;
+                IMFSample* sample = nullptr;
+                hr = reader->ReadSample((DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, &streamIndex, &flags, &timestamp, &sample);
+                if (FAILED(hr)) {
+                    if (sample) sample->Release();
+                    break;
+                }
+                if (sample) {
+                    IMFMediaBuffer* buffer = nullptr;
+                    if (SUCCEEDED(sample->ConvertToContiguousBuffer(&buffer))) {
+                        BYTE* audioData = nullptr;
+                        DWORD maxLength = 0, currentLength = 0;
+                        if (SUCCEEDED(buffer->Lock(&audioData, &maxLength, &currentLength))) {
+                            out_pcm.insert(out_pcm.end(), audioData, audioData + currentLength);
+                            buffer->Unlock();
+                        }
+                        buffer->Release();
+                    }
+                    sample->Release();
+                }
+                if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+            }
+        }
 
-    if (!out_pcm.empty()) {
-        return true;
+        reader->Release();
+
+        if (!out_pcm.empty()) {
+            return true;
+        }
     }
 #endif
 
@@ -259,18 +275,23 @@ bool bgm_manager_t::decode_file_to_pcm(const std::string& path, std::vector<uint
     Uint32 wav_length = 0;
     if (SDL_LoadWAV(resolved.c_str(), &wav_spec, &wav_buffer, &wav_length)) {
         SDL_AudioCVT cvt;
-        if (SDL_BuildAudioCVT(&cvt, wav_spec.format, wav_spec.channels, wav_spec.freq,
-                              AUDIO_S16SYS, 2, 44100) > 0) {
+        const int cvt_res = SDL_BuildAudioCVT(&cvt, wav_spec.format, wav_spec.channels, wav_spec.freq,
+                                              AUDIO_S16SYS, 2, 44100);
+        if (cvt_res > 0) {
             cvt.len = static_cast<int>(wav_length);
             cvt.buf = static_cast<Uint8*>(std::malloc(cvt.len * cvt.len_mult));
             if (cvt.buf) {
                 std::memcpy(cvt.buf, wav_buffer, wav_length);
-                SDL_ConvertAudio(&cvt);
-                out_pcm.assign(cvt.buf, cvt.buf + cvt.len_cvt);
+                if (SDL_ConvertAudio(&cvt) == 0) {
+                    out_pcm.assign(cvt.buf, cvt.buf + cvt.len_cvt);
+                }
                 std::free(cvt.buf);
             }
-        } else {
+        } else if (cvt_res == 0) {
             out_pcm.assign(wav_buffer, wav_buffer + wav_length);
+        } else {
+            SDL_FreeWAV(wav_buffer);
+            return false;
         }
         SDL_FreeWAV(wav_buffer);
         return !out_pcm.empty();
