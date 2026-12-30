@@ -10,6 +10,7 @@ See the [root repository documentation](../README.md) and the [decompiled binary
 
 ```text
 lifted/
+├── data/ui/            # 64 extracted PE UI bitmap assets consumed by tools/generate_embedded_ui.py
 ├── src/                # Modern C++20 game engine source
 │   ├── app/            # SDL2 window/input, scenes, battle loop, HUD overlays, stage/survival/tournament modes
 │   ├── audio/          # DirectSound & DirectShow to SDL2 audio mixer, stereo pan & BGM streamer

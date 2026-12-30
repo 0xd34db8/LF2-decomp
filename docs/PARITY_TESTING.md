@@ -54,6 +54,7 @@ Tracked in [`decompiled/functions.csv`](../decompiled/functions.csv) so coverage
 - **Game code (`category=game`):** 183 verified entries.
 - **Statically linked `zlib 1.1.4` (`category=vendor_zlib`):** 37 routines spanning `0x0043F400`–`0x00444D00` (banner strings at `0x0044A2B4`, `0x0044A2C0`, and `0x0044AF88`), with thin wrappers `0x0043F4B0` (`compress`) and `0x0043F4D0` (`uncompress`) preserved as `// LIBRARY:` entries in [`replay_cipher.c`](../decompiled/Compilable/data/replay_cipher.c).
 - **Import thunks (`category=import_thunk`):** 24 thunks spanning `0x0043F37E`–`0x004450AC`.
+- **Inline `switch` jump-table `Data` & CRT static-init empty ctor:** `0x00403170`–`0x004031A3` (`52` B after `0x00402EC0`) and `0x0043BC44`–`0x0043BDC7` (`388` B after `0x0043B3D0`) are compiler-emitted jump-table `Data` arrays (branch targets resolved inline in `decompiled/ASM/`); `0x00414440`–`0x00414442` (`3` B, `mov eax, ecx; ret`) is an uncalled empty default constructor jumped to solely by the `_initterm` thunk at `0x004462F0`.
 - **MSVC CRT & SEH runtime:** `0x00444D00`–`0x0044630A` (excluded from game coverage).
 
 ### `zlib 1.1.4` vs System `zlib 1.3.1` `.lfr` Interoperability

@@ -2,7 +2,7 @@
 
 This directory contains a **self-contained, human-readable & compilable C translation** of the core routines extracted from `lf2.exe`.
 
-While the pristine decompiler output is preserved untouched in [`decompiled/RAW/`](../RAW/) as forensic evidence, this suite:
+While the pristine x86-32 disassembly listings and C decompiler exports are preserved untouched in [`decompiled/ASM/`](../ASM/README.md) and [`decompiled/RAW/`](../RAW/) as forensic evidence, this suite:
 1. Replaces raw byte pointer arithmetic (`*(int *)(obj + 0x2fc)`) with authentic, verified C structs (`obj->hp`, `obj->x`, `global->objects[i]`).
 2. Eliminates obscure decompiler register artifacts (`in_ECX = (int)(intptr_t)in_ECX;`, `iVar1`, `uVar5`, `local_4`) in favor of descriptive variables and typed parameters (`global`, `self`, `min_dist`).
 3. Preserves 100% mathematical and flag parity with the original MSVC x86 binary.

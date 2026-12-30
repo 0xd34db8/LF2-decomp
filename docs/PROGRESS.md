@@ -8,8 +8,9 @@
 
 The verified `.text` entry inventory contains **244** addresses:
 - **183 `game` functions** (`0x00401000`–`0x0043f310`, across 7 subsystems: `app`, `audio`, `core`, `data`, `gameplay`, `graphics`, `net`). Only `category=game` rows count toward completion percentages.
-- **37 `vendor_zlib` functions** (`0x0043f400`–`0x00444d00`): statically linked `zlib 1.1.4` routines replaced by system `-lz` (`status=excluded`).
+- **37 `vendor_zlib` functions** (`0x0043f400`–`0x00444d00`): statically linked `zlib 1.1.4` routines replaced by system `-lz` (`status=excluded`; top-level game-called wrappers `0x0043f4b0` and `0x0043f4d0` are archived in `RAW/` and `ASM/`).
 - **24 `import_thunk` entries** (`0x0043f37e`–`0x0043f3f6` and `0x004450a0`–`0x004450ac`): MSVC Win32 import jump thunks (`status=excluded`).
+- **Non-inventory `.text` regions (excluded alongside runtime/data):** inline `switch` jump-table `Data` blocks (`0x00403170`–`0x004031a3` after `0x00402ec0`; `0x0043bc44`–`0x0043bdc7` after `0x0043b3d0`), the 3-byte CRT `_initterm` empty default-constructor target at `0x00414440` (`mov eax, ecx; ret`, jumped to solely from `0x004462f0`), and MSVC 8.0 CRT/SEH runtime helpers (`0x00444d00`–`0x0044630a`).
 
 ---
 

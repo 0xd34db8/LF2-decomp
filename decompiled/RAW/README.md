@@ -28,6 +28,7 @@ Because these files are direct exports from the decompiler, they exhibit standar
 - **Global Data References (`DAT_`):** Absolute memory addresses referenced in the executable (e.g., `DAT_00451d48`, `DAT_00458438`) appear as undefined external symbols without explicit type declarations.
 - **Synthetic Types:** Types such as `undefined1`, `undefined4`, `undefined8`, `byte`, and `float10` represent generic memory blocks or x87 floating-point registers.
 - **Standard Library Inlining:** Several runtime calls (such as `_time64`, `sprintf`, `operator new`) are referenced directly with MSVC CRT mangling.
+- **Omitted `__thiscall` `ECX` & Inferred Call Arguments:** In certain DirectDraw surface blitters (`0x0043f010`, `0x0043f310`, `0x0040be70`) and resource/text helpers (`0x0043ee50`, `0x00401290`), Ghidra's C decompiler strips the incoming `ECX` surface pointer or inferred parameters. Consult the sibling bare x86-32 disassembly archive in [`decompiled/ASM/`](../ASM/README.md) (which mirrors these 185 files 1:1) for exact register moves, stack pushes, and `.rdata` string literals, and see [`decompiled/README.md`](../README.md#binary-section--third-party-boundary) for documented `.text` exclusions.
 
 For a buildable C target with all synthetic types, calling convention shims, and global memory mappings resolved, refer to the sibling [`decompiled/Compilable/`](../Compilable/) suite. For the modernized, cross-platform C++20 SDL2 implementation, refer to [`lifted/`](../../lifted/).
 

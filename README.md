@@ -47,9 +47,11 @@ Forensic decompilation and modern C++20 / SDL2 source lift of the original *Litt
 │   └── progress/               # Auto-generated progress.svg coverage map and flat status badges
 ├── decompiled/
 │   ├── functions.csv           # Canonical 244-entry .text inventory (183 game, 37 zlib, 24 thunks)
+│   ├── ASM/                    # 185 immutable bare Ghidra x86-32 .asm listings across 7 subsystems
 │   ├── RAW/                    # 185 immutable Ghidra .c exports across 7 subsystems
 │   ├── Compilable/             # 75 compilable C translation units + test_legacy.c + Makefile
 │   ├── resources/              # Extracted PE icon, manifest, and 64 embedded UI bitmaps
+│   ├── verify_asm_entries.py   # Validates ASM filenames and headers against functions.csv & VERIFIED_ENTRIES
 │   ├── verify_raw_entries.py   # Validates RAW filenames and functions.csv against VERIFIED_ENTRIES
 │   └── README.md               # Decompiled suite overview
 ├── docs/
@@ -57,12 +59,15 @@ Forensic decompilation and modern C++20 / SDL2 source lift of the original *Litt
 │   ├── PROGRESS.md             # Counting rules, exclusions, treemap colors, and CLI commands
 │   └── PARITY_TESTING.md       # Headless verification and deterministic .lfr replay parity design
 ├── lifted/
+│   ├── data/ui/                # 64 extracted PE UI bitmaps consumed by generate_embedded_ui.py
 │   ├── src/                    # Modernized C++20 / SDL2 engine across 7 subsystems
 │   ├── tests/                  # 16 standalone unit & parity test suites
 │   ├── tools/                  # Embedded UI generation pipeline (generate_embedded_ui.py)
 │   ├── third_party/            # Bundled MinGW-w64 SDL2 development headers and libraries
 │   └── Makefile                # Build & test targets for liblf2.a, lf2.exe, and all 16 test suites
 ├── tools/
+│   ├── export_asm.py           # Zero-dependency Ghidra headless batch x86-32 disassembly exporter
+│   ├── ghidra_scripts/         # ExportAsm.java headless Ghidra post-script
 │   ├── progress.py             # Progress engine, annotation linter, SVG generator, and --next finder
 │   ├── progress_history.py     # Daily first-parent Git history chart and HTML report generator
 │   ├── verify_lfr_parity.py    # Zero-dependency batch headless .lfr differential replay verifier
@@ -85,8 +90,9 @@ Forensic decompilation and modern C++20 / SDL2 source lift of the original *Litt
 ### Commands
 
 ```powershell
-# 1. Verify RAW exports, functions.csv schema/sync, source annotations, and README sync
+# 1. Verify RAW & ASM exports, functions.csv schema/sync, source annotations, and README sync
 python decompiled/verify_raw_entries.py
+python decompiled/verify_asm_entries.py
 python tools/progress.py --check --check-readme
 python -m unittest discover -s tools/tests -v
 
@@ -159,7 +165,7 @@ Over the last two decades, the Little Fighter 2 community has attempted several 
 1. **Extracting, Not Guessing:** We do not invent custom OOP hierarchies, we do not guess class offsets, and we do not write high-level approximations. We decompile the compiled x86-32 MSVC++ machine code directly from the original executable and reconstruct the authentic logic in readable, typed C and modern C++.
 2. **Byte-Level Mathematical Fidelity:** Collision detection, axis-aligned bounding box projections, directional facing mirrors, velocity integrations, deterministic lookup tables, and frame state machines are mathematically identical to the original assembly.
 3. **Dual-Track Workflow:**
-   - **Forensic Decompilation ([`decompiled/`](decompiled/)):** Pristine Ghidra exports paired with a self-contained, human-readable, compilable C suite that preserves exact memory layouts and calling conventions.
+   - **Forensic Decompilation ([`decompiled/`](decompiled/)):** Pristine Ghidra x86-32 `.asm` disassembly listings and `.c` decompiler exports paired with a self-contained, human-readable, compilable C suite that preserves exact memory layouts and calling conventions.
    - **Modernized Source Lift ([`lifted/`](lifted/)):** Portable C++20 / SDL2 implementation shedding legacy DirectDraw 6 and Win32 dependencies while retaining 100% gameplay parity.
 
 </details>
@@ -196,7 +202,7 @@ Ghidra decompilation and binary disassembly revealed several fascinating, histor
 The original window procedure maintains static state counters that detect sequential keystrokes typed anywhere in the application:
 * **`"lf2.net"` (Roster Unlock):** Typing `L` -> `F` -> `2` -> `.` -> `N` -> `E` -> `T` increments state tracker `DAT_0045857c` and sets `DAT_00455471 = 'd'` (ASCII `0x64`). This unlocks Julian, Firzen, and LouisEX on the character selection screen along with other enemy characters, which are non-playable by default.
 * **`"herofighter.com"` (Sequel Easter Egg):** Typing `H` -> `E` -> `R` -> `O` -> `F` -> `I` -> `G` -> `H` -> `T` -> `E` -> `R` -> `.` -> `C` -> `O` -> `M` advances tracker `DAT_00458578` and sets `DAT_00455470 = 'd'`. Marti Wong embedded this secret domain name in later versions of LF2 as a nod to his next major project, *Hero Fighter*! It unlocks function keys (`F6`–`F9`) in Stage mode (they are active by default in VS mode).
-* **`"ABC"` (Internal Data Debugger):** In `FUN_0043e9a0`, pressing `A` -> `B` -> `C` sequentially sets `DAT_00450bec = 1`, unlocking mode switching via keys `'1'`, `'2'`, `'3'` to access the built-in frame/weapon inspector mode.
+* **`"ABC"` (Internal Data Debugger):** In `FUN_0043e9a0`, pressing `A` -> `B` -> `C` sequentially sets `DAT_00450bec = 1`, unlocking top-level mode switching via `F1`, `F2`, and `F3` (`DAT_004553e8`–`DAT_004553ea`: normal game `0x004246b0`, built-in frame/hitbox debugger `0x004151d0`, and `.dat`/`.txt` cipher CLI `0x00414b70`).
 
 ### 4. Window & Platform Identity Artifacts
 * **Window Class Name:** The Win32 window class is registered as `"Marti"` at `0x00447634`.
