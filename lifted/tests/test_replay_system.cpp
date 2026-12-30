@@ -876,6 +876,87 @@ void test_replay_bg_index_and_stage_seed_restoration() {
     std::cout << "    Replay bg_id index lookup, hero bag & stage_seed restoration verified!" << std::endl;
 }
 
+void test_replay_browser_scroll_and_backup_restore_on_exit() {
+    std::cout << "[+] Testing Replay Browser scrolling (>10 files), safe click & backup restore..." << std::endl;
+    const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path() / "tmp_replay_scroll_test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+    std::filesystem::create_directories(tmp_dir);
+
+    auto write_dummy_lfr = [&](const std::string& path, int32_t diff, int32_t unlock_c, const char* p1name) {
+        std::vector<uint8_t> block(AUTHENTIC_LFR_BLOCK_SIZE, 0);
+        auto w32 = [&](size_t off, int32_t v) { std::memcpy(block.data() + off, &v, 4); };
+        w32(0 * 4, diff);
+        w32(2 * 4, unlock_c);
+        w32(0x52 * 4, 0); // MODE_VS
+        w32(0x69 * 4, 99);
+        w32(0x144, 10);   // 10 frames stored at AUTHENTIC_LFR_FRAMES_OFFSET so F4 triggers mid-playback
+        std::strncpy(reinterpret_cast<char*>(block.data() + 0x14C), p1name, 10);
+        std::vector<uint8_t> comp;
+        assert(compress_replay_stream(block.data(), block.size(), comp));
+        replay_cipher_encrypt(comp.data(), comp.size());
+        std::ofstream out(path, std::ios::binary);
+        uint32_t csz = static_cast<uint32_t>(comp.size());
+        out.write(reinterpret_cast<const char*>(&csz), 4);
+        out.write(reinterpret_cast<const char*>(comp.data()), static_cast<std::streamsize>(comp.size()));
+    };
+
+    for (int i = 0; i < 13; ++i) {
+        char fname[64];
+        std::snprintf(fname, sizeof(fname), "20260101_0000%02d_VS.lfr", i);
+        write_dummy_lfr((tmp_dir / fname).string(), 2, 1, "ReplayP1");
+    }
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    assert(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true));
+
+    app_control_config_t orig_cfg = app.get_control_config();
+    std::strcpy(orig_cfg.players[0].name, "UserOrig");
+    app.set_control_config(orig_cfg);
+    app.set_difficulty(1);
+    app.set_cheat_flags(false, false);
+
+    app.set_replay_dir(tmp_dir.string());
+    app.enter_replay_browser();
+    assert(app.get_replay_files().size() == 13);
+    assert(app.get_replay_cursor() == 0 && app.get_replay_scroll() == 0);
+
+    // Clicking outside any row does NOT launch playback
+    app.reset_input();
+    app.set_mouse_state(30, 30, true);
+    app.update();
+    assert(app.get_scene() == scene_t::REPLAY_BROWSER);
+    app.set_mouse_state(30, 30, false);
+    app.update();
+
+    // Scroll down past row 10 -> scroll window follows cursor
+    for (int i = 0; i < 11; ++i) {
+        app.send_vk_down(VK_LF2_DOWN); app.update();
+        app.send_vk_up(VK_LF2_DOWN);   app.update();
+    }
+    assert(app.get_replay_cursor() == 11);
+    assert(app.get_replay_scroll() == 2);
+
+    // Play selected replay, confirm overrides applied, exit with F4, confirm backup restored
+    const std::string chosen = (tmp_dir / app.get_replay_files()[11]).string();
+    assert(app.start_replay_playback(chosen));
+    assert(app.get_difficulty() == 2);
+    assert(app.is_lf2net_unlocked() == true);
+    assert(std::string(app.get_control_config().players[0].name) == "ReplayP1");
+
+    app.send_vk_down(VK_LF2_F4);
+    app.step_battle_frame();
+    app.step_battle_frame();
+    assert(app.get_difficulty() == 1);
+    assert(app.is_lf2net_unlocked() == false);
+    assert(std::string(app.get_control_config().players[0].name) == "UserOrig");
+
+    app.shutdown();
+    std::filesystem::remove_all(tmp_dir, ec);
+    std::cout << "    Replay Browser scroll (>10 files), safe click & F4 backup restore verified!" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -892,6 +973,7 @@ int main(int argc, char* argv[]) {
     test_app_autorecord_browser_and_playback_roundtrip();
     test_multiframe_combat_projectile_weapon_replay_parity();
     test_replay_bg_index_and_stage_seed_restoration();
+    test_replay_browser_scroll_and_backup_restore_on_exit();
 
     std::cout << "[SUCCESS] All Replay & Save System tests passed with 100% precision!" << std::endl;
     return 0;

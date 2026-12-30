@@ -4,6 +4,7 @@
 #include <filesystem>
 #include "app/options.h"
 #include "app/app.h"
+#include "core/joystick.h"
 
 using namespace lf2;
 
@@ -359,6 +360,104 @@ void test_substates_and_options_flags() {
     std::cout << "  -> PASSED" << std::endl;
 }
 
+void test_options_hitboxes_profile_editing_and_joystick() {
+    std::cout << "[TEST] Running Test 7: Aligned hitboxes, profile editing, gamepad rebind & joystick deadzone..." << std::endl;
+
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    app_t app;
+    TEST_ASSERT(app.init(WINDOW_WIDTH, WINDOW_HEIGHT, false, true), "app init");
+
+    // 1. Default joystick slots start zeroed (never 'u' / 0x75 which stuck directions on)
+    const joystick_slot_t* jslots = get_joystick_slots();
+    for (int i = 0; i < JOYSTICK_MAX_SLOTS; ++i) {
+        TEST_ASSERT(jslots[i].up == 0 && jslots[i].down == 0 &&
+                    jslots[i].left == 0 && jslots[i].right == 0,
+                    "joystick slot directions zero-initialized");
+    }
+
+    // 2. joystick_apply_state deadzone, hat, buttons, and disconnect zeroing
+    joystick_slot_t js{};
+    js.connected = 1;
+    js.xmin = -32768; js.xmax = 32767; js.xcenter = 0;
+    js.ymin = -32768; js.ymax = 32767; js.ycenter = 0;
+    uint8_t btns[4] = { 1, 0, 1, 0 };
+    joystick_apply_state(js, 4000, -4000, SDL_HAT_CENTERED, btns, 4);
+    TEST_ASSERT(js.left == 0 && js.right == 0 && js.up == 0 && js.down == 0, "inside deadzone ignored");
+    TEST_ASSERT(js.buttons[0] == 1 && js.buttons[1] == 0 && js.buttons[2] == 1, "buttons mapped");
+    joystick_apply_state(js, 25000, -25000, SDL_HAT_CENTERED, btns, 4);
+    TEST_ASSERT(js.right == 1 && js.up == 1 && js.left == 0 && js.down == 0, "outside deadzone triggers");
+    joystick_apply_state(js, 0, 0, SDL_HAT_LEFT | SDL_HAT_DOWN, nullptr, 0);
+    TEST_ASSERT(js.left == 1 && js.down == 1 && js.buttons[0] == 0, "hat overrides and buttons cleared");
+    js.connected = 0;
+    joystick_apply_state(js, 30000, 30000, SDL_HAT_UP, btns, 4);
+    TEST_ASSERT(js.up == 0 && js.down == 0 && js.left == 0 && js.right == 0 && js.buttons[0] == 0,
+                "disconnected slot clears all inputs");
+
+    // 3. Aligned hitboxes in CONTROL_SETTINGS (y=105..133, 140..166, 180..206)
+    options_ui_t ui;
+    ui.init(&app);
+    SDL_Event click{};
+    click.type = SDL_MOUSEBUTTONDOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    click.button.x = 75 + 10; // Player 0 name box (x: 75..220, y: 105..133)
+    click.button.y = 107;
+    TEST_ASSERT(ui.handle_event(click, &app) && ui.get_editing_player() == 0, "name box top hitbox aligned");
+    ui.finish_editing_name();
+
+    click.button.y = 142; // Device toggle (y: 140..166)
+    int prev_dev = ui.get_config().players[0].device;
+    TEST_ASSERT(ui.handle_event(click, &app) && ui.get_config().players[0].device == (prev_dev + 1) % 3,
+                "device toggle top hitbox aligned");
+
+    click.button.x = 70 + 70; // Action key 1 (UP) (x: 135..220, y: 180..206)
+    click.button.y = 181;
+    TEST_ASSERT(ui.handle_event(click, &app) && ui.is_rebinding() && ui.get_rebinding_action() == 1,
+                "action key top hitbox aligned");
+    ui.cancel_rebind();
+
+    // 4. Gamepad button rebind syncs into keys[8..10]
+    ui.start_rebind(0, 5); // Attack -> keys[8]
+    SDL_Event jbtn{};
+    jbtn.type = SDL_JOYBUTTONDOWN;
+    jbtn.jbutton.button = 3;
+    TEST_ASSERT(ui.handle_event(jbtn, &app), "gamepad rebind handled");
+    TEST_ASSERT(ui.get_config().players[0].keys[5] == 1003, "synthetic vk stored");
+    TEST_ASSERT(ui.get_config().players[0].keys[8] == 3, "raw button index synced to keys[8]");
+
+    // 5. PROFILE_SETTINGS editing & Save sync to control.txt + app_t config
+    ui.set_substate(options_substate_t::PROFILE_SETTINGS);
+    ui.set_profile_name("");
+    ui.set_profile_email("");
+    ui.set_profile_info("");
+    click.button.x = 200;
+    click.button.y = 165; // Name field
+    TEST_ASSERT(ui.handle_event(click, &app) && ui.get_editing_profile_field() == 1, "profile name selected");
+    SDL_Event kev{};
+    kev.type = SDL_KEYDOWN;
+    kev.key.keysym.sym = SDLK_a; kev.key.keysym.mod = KMOD_SHIFT;
+    ui.handle_event(kev, &app);
+    kev.key.keysym.sym = SDLK_b; kev.key.keysym.mod = 0;
+    ui.handle_event(kev, &app);
+    kev.key.keysym.sym = SDLK_RETURN;
+    ui.handle_event(kev, &app);
+    TEST_ASSERT(ui.get_profile_name() == "Ab", "profile name typed");
+    ui.set_profile_email("p@example.com");
+    ui.set_profile_info("Audit run");
+
+    const std::string tmp_ctrl = "build/tmp_profile_ctrl.txt";
+    TEST_ASSERT(ui.save_controls(tmp_ctrl), "profile saved");
+    options_ui_t reloaded;
+    TEST_ASSERT(reloaded.reload_controls(tmp_ctrl), "profile reloaded");
+    TEST_ASSERT(reloaded.get_profile_name() == "Ab", "reloaded name matches");
+    TEST_ASSERT(reloaded.get_profile_email() == "p@example.com", "reloaded email matches");
+    TEST_ASSERT(reloaded.get_profile_info() == "Audit run", "reloaded info matches");
+    std::filesystem::remove(tmp_ctrl);
+
+    app.shutdown();
+    g_tests_passed++;
+    std::cout << "  -> PASSED" << std::endl;
+}
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -372,6 +471,7 @@ int main(int argc, char* argv[]) {
     test_interactive_rebind_state_machine();
     test_player_name_editing();
     test_substates_and_options_flags();
+    test_options_hitboxes_profile_editing_and_joystick();
 
     std::cout << "===========================================================" << std::endl;
     std::cout << " ALL " << g_tests_passed << " OPTION & CONTROL TESTS PASSED SUCCESSFULLY!" << std::endl;
