@@ -86,6 +86,7 @@ private:
 
 private:
     bool m_initialized = false;
+    bool m_com_initialized = false;
     bool m_enabled = true;
     bool m_playing = false;
     bool m_paused = false;

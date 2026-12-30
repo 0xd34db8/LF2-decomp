@@ -53,14 +53,25 @@ struct joystick_device_caps_t {
 inline constexpr int32_t JOYSTICK_MAX_SLOTS = 4;
 inline constexpr int32_t JOYSTICK_MAX_CAPTURED_DEVS = 2;
 inline constexpr int32_t JOYSTICK_THRESHOLD = 100;
+inline constexpr int32_t JOYSTICK_AXIS_DEADZONE = 8000;
 
 // Deterministic 1:1 slot initialization & calibration logic from 0x0043BF10
 void joystick_init_slots(joystick_slot_t slots[JOYSTICK_MAX_SLOTS],
                          int num_devs,
                          const joystick_device_caps_t* dev_caps);
 
+// Apply axis, hat, and button states to a calibrated joystick slot with deadzone safety
+void joystick_apply_state(joystick_slot_t& slot,
+                          int32_t axis_x,
+                          int32_t axis_y,
+                          uint8_t hat,
+                          const uint8_t* buttons,
+                          int num_buttons);
+
 // Modern SDL2 abstraction of WinMM FUN_0043bf10: resets all 4 slots and probes SDL joysticks 0..1
 void joystick_init();
+void joystick_poll();
+void joystick_handle_device_event(uint32_t sdl_event_type);
 void joystick_shutdown();
 joystick_slot_t* get_joystick_slots();
 

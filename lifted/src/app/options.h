@@ -67,6 +67,11 @@ public:
     void start_editing_name(int player_idx);
     void finish_editing_name();
 
+    // Profile field editing (0: none, 1: name, 2: email, 3: info)
+    int get_editing_profile_field() const { return m_editing_profile_field; }
+    void start_editing_profile_field(int field);
+    void finish_editing_profile_field();
+
     // Save and cancel operations (0x00423230 & 0x00423480)
     bool save_controls(const std::string& path = "data/control.txt");
     bool reload_controls(const std::string& path = "data/control.txt");

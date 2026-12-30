@@ -1,6 +1,7 @@
 #include "app/options.h"
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -195,12 +196,15 @@ options_ui_t::options_ui_t() {
 void options_ui_t::init(app_t* app) {
     if (app) {
         m_cfg = app->get_control_config();
+        m_profile_name = m_cfg.profile_name;
+        m_profile_email = m_cfg.profile_email;
+        m_profile_info = m_cfg.profile_info;
     }
-    reload_controls("data/control.txt");
+    if (std::filesystem::exists("data/control.txt")) {
+        reload_controls("data/control.txt");
+    }
     m_substate = options_substate_t::CONTROL_SETTINGS;
-    m_rebind_player = -1;
-    m_rebind_action_idx = -1;
-    m_editing_player_name = -1;
+    reset();
 }
 
 void options_ui_t::reset() {
@@ -220,6 +224,7 @@ void options_ui_t::start_rebind(int player_idx, int action_idx) {
         m_rebind_player = player_idx;
         m_rebind_action_idx = action_idx;
         m_editing_player_name = -1;
+        m_editing_profile_field = 0;
     }
 }
 
@@ -231,6 +236,10 @@ void options_ui_t::cancel_rebind() {
 void options_ui_t::apply_rebind(int vk_code) {
     if (is_rebinding()) {
         m_cfg.players[m_rebind_player].keys[m_rebind_action_idx] = vk_code;
+        if (vk_code >= 1000 && vk_code < 1012 &&
+            m_rebind_action_idx >= 5 && m_rebind_action_idx <= 7) {
+            m_cfg.players[m_rebind_player].keys[m_rebind_action_idx + 3] = vk_code - 1000;
+        }
         m_rebind_player = -1;
         m_rebind_action_idx = -1;
     }
@@ -241,6 +250,7 @@ void options_ui_t::start_editing_name(int player_idx) {
         m_editing_player_name = player_idx;
         m_rebind_player = -1;
         m_rebind_action_idx = -1;
+        m_editing_profile_field = 0;
     }
 }
 
@@ -248,8 +258,24 @@ void options_ui_t::finish_editing_name() {
     m_editing_player_name = -1;
 }
 
+void options_ui_t::start_editing_profile_field(int field) {
+    if (field >= 1 && field <= 3) {
+        m_editing_profile_field = field;
+        m_editing_player_name = -1;
+        m_rebind_player = -1;
+        m_rebind_action_idx = -1;
+    }
+}
+
+void options_ui_t::finish_editing_profile_field() {
+    m_editing_profile_field = 0;
+}
+
 void options_ui_t::reset_to_defaults() {
     m_cfg.init_defaults();
+    m_profile_name = m_cfg.profile_name;
+    m_profile_email = m_cfg.profile_email;
+    m_profile_info = m_cfg.profile_info;
     reset();
 }
 
@@ -257,50 +283,52 @@ bool options_ui_t::reload_controls(const std::string& path) {
     bool ok = m_cfg.load_from_file(path);
     reset();
     if (ok) {
-        std::ifstream f(path);
-        if (f.is_open()) {
-            std::string line;
-            for (int i = 0; i < 7 && std::getline(f, line); ++i) {}
-            if (std::getline(f, line)) {
-                while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
-                if (!line.empty()) m_profile_name = line;
-            }
-            if (std::getline(f, line)) {
-                while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
-                if (!line.empty()) m_profile_email = line;
-            }
-            if (std::getline(f, line)) {
-                while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
-                if (!line.empty()) m_profile_info = line;
-            }
-        }
+        m_profile_name = m_cfg.profile_name;
+        m_profile_email = m_cfg.profile_email;
+        m_profile_info = m_cfg.profile_info;
     }
     return ok;
 }
 
 bool options_ui_t::save_controls(const std::string& path) {
+    auto copy_bounded = [](char* dst, size_t max_len, const std::string& src, const char* fallback) {
+        const std::string& val = src.empty() ? std::string(fallback) : src;
+        const size_t n = (val.size() < max_len - 1) ? val.size() : (max_len - 1);
+        std::memcpy(dst, val.data(), n);
+        dst[n] = '\0';
+    };
+    copy_bounded(m_cfg.profile_name, sizeof(m_cfg.profile_name), m_profile_name, "<No name>");
+    copy_bounded(m_cfg.profile_email, sizeof(m_cfg.profile_email), m_profile_email, "<No email>");
+    copy_bounded(m_cfg.profile_info, sizeof(m_cfg.profile_info), m_profile_info, "<No info>");
+
+    std::filesystem::path p(path);
+    if (p.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(p.parent_path(), ec);
+    }
+
     FILE* fp = fopen(path.c_str(), "w");
     if (!fp) return false;
 
     // 4 players x 11 keys
-    for (int p = 0; p < 4; ++p) {
+    for (int p_idx = 0; p_idx < 4; ++p_idx) {
         for (int k = 0; k < 11; ++k) {
-            fprintf(fp, "%d ", m_cfg.players[p].keys[k]);
+            fprintf(fp, "%d ", m_cfg.players[p_idx].keys[k]);
         }
         fprintf(fp, "\n");
     }
 
     // 4 player names with spaces replaced by '`'
-    for (int p = 0; p < 4; ++p) {
+    for (int p_idx = 0; p_idx < 4; ++p_idx) {
         char name_buf[16] = {0};
-        strncpy(name_buf, m_cfg.players[p].name, 15);
+        strncpy(name_buf, m_cfg.players[p_idx].name, 15);
         if (name_buf[0] == '\0') {
-            snprintf(name_buf, sizeof(name_buf), "%d", p + 1);
+            snprintf(name_buf, sizeof(name_buf), "%d", p_idx + 1);
         }
         for (int i = 0; name_buf[i]; ++i) {
             if (name_buf[i] == ' ') name_buf[i] = '`';
         }
-        fprintf(fp, "%s%s", name_buf, (p == 3) ? "\n" : " ");
+        fprintf(fp, "%s%s", name_buf, (p_idx == 3) ? "\n" : " ");
     }
 
     // Demo & replay flags
@@ -308,9 +336,9 @@ bool options_ui_t::save_controls(const std::string& path) {
     fprintf(fp, "%d\n", m_cfg.replay_mode);
 
     // Profile strings
-    fprintf(fp, "%s\n", m_profile_name.empty() ? "<No name>" : m_profile_name.c_str());
-    fprintf(fp, "%s\n", m_profile_email.empty() ? "<No email>" : m_profile_email.c_str());
-    fprintf(fp, "%s",   m_profile_info.empty() ? "<No info>" : m_profile_info.c_str());
+    fprintf(fp, "%s\n", m_cfg.profile_name);
+    fprintf(fp, "%s\n", m_cfg.profile_email);
+    fprintf(fp, "%s",   m_cfg.profile_info);
 
     fclose(fp);
     return true;
@@ -419,11 +447,50 @@ bool options_ui_t::handle_event(const SDL_Event& event, app_t* app) {
             }
         }
 
+        // If editing profile field (Name / Email / Info):
+        if (m_editing_profile_field >= 1 && m_editing_profile_field <= 3) {
+            std::string* target = (m_editing_profile_field == 1) ? &m_profile_name
+                                : (m_editing_profile_field == 2) ? &m_profile_email
+                                                                 : &m_profile_info;
+            if (sym == SDLK_RETURN || sym == SDLK_ESCAPE) {
+                finish_editing_profile_field();
+                if (app) app->play_ui_sound(SOUND_OK);
+                return true;
+            }
+            if (sym == SDLK_BACKSPACE) {
+                if (!target->empty()) target->pop_back();
+                return true;
+            }
+
+            int vk = 0;
+            if (sym >= SDLK_a && sym <= SDLK_z) vk = 0x41 + (sym - SDLK_a);
+            else if (sym >= SDLK_0 && sym <= SDLK_9) vk = 0x30 + (sym - SDLK_0);
+            else if (sym == SDLK_SPACE) vk = 0x20;
+            else if (sym == SDLK_MINUS) vk = 0xBD;
+            else if (sym == SDLK_EQUALS) vk = 0xBB;
+            else if (sym == SDLK_LEFTBRACKET) vk = 0xDB;
+            else if (sym == SDLK_RIGHTBRACKET) vk = 0xDD;
+            else if (sym == SDLK_SEMICOLON) vk = 0xBA;
+            else if (sym == SDLK_QUOTE) vk = 0xDE;
+            else if (sym == SDLK_BACKSLASH) vk = 0xDC;
+            else if (sym == SDLK_COMMA) vk = 0xBC;
+            else if (sym == SDLK_PERIOD) vk = 0xBE;
+            else if (sym == SDLK_SLASH) vk = 0xBF;
+            else if (sym == SDLK_BACKQUOTE) vk = 0xC0;
+
+            char c = vk_to_ascii(vk, shift_down, caps_lock);
+            if (c != '\0' && target->size() < 63) {
+                target->push_back(c);
+            }
+            return true;
+        }
+
         // Global keys in options screen:
         if (sym == SDLK_ESCAPE) {
             if (app) {
                 app->play_ui_sound(SOUND_CANCEL);
                 reload_controls();
+                app->reset_input();
                 app->change_scene(scene_t::TITLE);
             }
             return true;
@@ -444,31 +511,31 @@ bool options_ui_t::handle_event(const SDL_Event& event, app_t* app) {
         int mx = event.button.x;
         int my = event.button.y;
 
-        // Substate 6: Control screen click handling
+        // Substate 6: Control screen click handling (aligned 1:1 with render_control_screen)
         if (m_substate == options_substate_t::CONTROL_SETTINGS) {
             // Check 4 player columns
             for (int p = 0; p < 4; ++p) {
                 int col_x = 70 + p * 175;
 
-                // Player name box click (y: 110..136)
-                if (mx >= col_x && mx <= col_x + 155 && my >= 110 && my <= 136) {
+                // Player name box click (x: col_x+5..col_x+150, y: 105..133)
+                if (mx >= col_x + 5 && mx <= col_x + 150 && my >= 105 && my <= 133) {
                     start_editing_name(p);
                     if (app) app->play_ui_sound(SOUND_OK);
                     return true;
                 }
 
-                // Device toggle button (y: 145..170)
-                if (mx >= col_x && mx <= col_x + 155 && my >= 145 && my <= 170) {
+                // Device toggle button (x: col_x+5..col_x+150, y: 140..166)
+                if (mx >= col_x + 5 && mx <= col_x + 150 && my >= 140 && my <= 166) {
                     m_cfg.players[p].device = (m_cfg.players[p].device + 1) % 3;
                     m_cfg.players[p].keys[0] = m_cfg.players[p].device;
                     if (app) app->play_ui_sound(SOUND_OK);
                     return true;
                 }
 
-                // Action keys 1..7 (Up, Down, Left, Right, Attack, Jump, Defend) (y: 180 + k * 30)
+                // Action keys 1..7 (Up, Down, Left, Right, Attack, Jump, Defend) (ky = 180 + k * 32)
                 for (int k = 0; k < 7; ++k) {
-                    int ky = 185 + k * 32;
-                    if (mx >= col_x + 65 && mx <= col_x + 155 && my >= ky && my <= ky + 26) {
+                    int ky = 180 + k * 32;
+                    if (mx >= col_x + 65 && mx <= col_x + 150 && my >= ky && my <= ky + 26) {
                         start_rebind(p, k + 1);
                         if (app) app->play_ui_sound(SOUND_OK);
                         return true;
@@ -500,6 +567,7 @@ bool options_ui_t::handle_event(const SDL_Event& event, app_t* app) {
                 save_controls();
                 if (app) {
                     app->set_control_config(m_cfg);
+                    app->reset_input();
                     app->play_ui_sound(SOUND_OK);
                     app->change_scene(scene_t::TITLE);
                 }
@@ -509,15 +577,51 @@ bool options_ui_t::handle_event(const SDL_Event& event, app_t* app) {
             if (mx >= 660 && mx <= 755 && my >= 440 && my <= 472) {
                 reload_controls();
                 if (app) {
+                    app->reset_input();
                     app->play_ui_sound(SOUND_CANCEL);
                     app->change_scene(scene_t::TITLE);
                 }
                 return true;
             }
         } else if (m_substate == options_substate_t::PROFILE_SETTINGS) {
+            if (mx >= 140 && mx <= 640 && my >= 152 && my <= 182) {
+                start_editing_profile_field(1);
+                if (app) app->play_ui_sound(SOUND_OK);
+                return true;
+            }
+            if (mx >= 140 && mx <= 640 && my >= 202 && my <= 232) {
+                start_editing_profile_field(2);
+                if (app) app->play_ui_sound(SOUND_OK);
+                return true;
+            }
+            if (mx >= 140 && mx <= 640 && my >= 252 && my <= 282) {
+                start_editing_profile_field(3);
+                if (app) app->play_ui_sound(SOUND_OK);
+                return true;
+            }
+            if (mx >= 140 && mx <= 460 && my >= 312 && my <= 342) {
+                set_auto_record(!is_auto_record_enabled());
+                if (app) app->play_ui_sound(SOUND_OK);
+                return true;
+            }
+            // "Save": (200, 440, 110, 32)
+            if (mx >= 200 && mx <= 310 && my >= 440 && my <= 472) {
+                finish_editing_profile_field();
+                save_controls();
+                if (app) {
+                    app->set_control_config(m_cfg);
+                    app->reset_input();
+                    app->play_ui_sound(SOUND_OK);
+                    app->change_scene(scene_t::TITLE);
+                }
+                return true;
+            }
             // "Back": (340, 440, 110, 32)
             if (mx >= 340 && mx <= 450 && my >= 440 && my <= 472) {
+                finish_editing_profile_field();
+                reload_controls();
                 if (app) {
+                    app->reset_input();
                     app->play_ui_sound(SOUND_CANCEL);
                     app->change_scene(scene_t::TITLE);
                 }
@@ -623,7 +727,13 @@ void options_ui_t::render_control_screen(renderer_t& gfx, app_t* app) {
             } else {
                 gfx.draw_rect(col_x + 65, ky, 85, 26, 25, 45, 95, 255, true);
                 gfx.draw_rect(col_x + 65, ky, 85, 26, 80, 110, 180, 255, false);
-                std::string kname = get_key_name(key_code);
+                std::string kname;
+                if (m_cfg.players[p].device > 0 && k >= 4 && key_code < 1000 &&
+                    m_cfg.players[p].keys[k + 4] >= 0) {
+                    kname = "Btn " + std::to_string(m_cfg.players[p].keys[k + 4] + 1);
+                } else {
+                    kname = get_key_name(key_code);
+                }
                 gfx.draw_text(kname.c_str(), col_x + 72, ky + 6, 230, 240, 255, 1);
             }
         }
@@ -676,12 +786,28 @@ void options_ui_t::render_profile_screen(renderer_t& gfx, app_t* app) {
     gfx.draw_rect(100, 50, 594, 440, 70, 110, 190, 255, false);
 
     gfx.draw_text("PLAYER SYSTEM PROFILE & RECORDINGS", 220, 80, 255, 255, 255, 1);
-    gfx.draw_text(("Name:  " + m_profile_name).c_str(), 150, 160, 220, 230, 255, 1);
-    gfx.draw_text(("Email: " + m_profile_email).c_str(), 150, 210, 220, 230, 255, 1);
-    gfx.draw_text(("Info:  " + m_profile_info).c_str(), 150, 260, 220, 230, 255, 1);
+
+    auto draw_field = [&](int field_id, const char* label, const std::string& val, int y) {
+        const bool active = (m_editing_profile_field == field_id);
+        gfx.draw_rect(140, y, 500, 30, active ? 48 : 24, active ? 76 : 42, active ? 155 : 92, 235, true);
+        gfx.draw_rect(140, y, 500, 30, active ? 255 : 85, active ? 230 : 120, active ? 90 : 190, 255, false);
+        std::string txt = std::string(label) + val;
+        if (active && m_cursor_visible) txt += "_";
+        gfx.draw_text(txt.c_str(), 150, y + 10, 220, 235, 255, 1);
+    };
+    draw_field(1, "Name:  ", m_profile_name, 152);
+    draw_field(2, "Email: ", m_profile_email, 202);
+    draw_field(3, "Info:  ", m_profile_info, 252);
 
     std::string rec_label = "Auto Record Replays: " + std::string(is_auto_record_enabled() ? "ENABLED" : "DISABLED");
-    gfx.draw_text(rec_label.c_str(), 150, 320, 180, 220, 255, 1);
+    gfx.draw_rect(140, 312, 320, 30, 30, 52, 108, 235, true);
+    gfx.draw_rect(140, 312, 320, 30, 95, 135, 210, 255, false);
+    gfx.draw_text(rec_label.c_str(), 152, 322, 190, 225, 255, 1);
+
+    // Save Button
+    gfx.draw_rect(200, 440, 110, 32, 30, 120, 60, 255, true);
+    gfx.draw_rect(200, 440, 110, 32, 80, 220, 120, 255, false);
+    gfx.draw_text("SAVE", 238, 448, 255, 255, 255, 1);
 
     // Back Button
     gfx.draw_rect(340, 440, 110, 32, 35, 60, 120, 255, true);

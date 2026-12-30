@@ -442,12 +442,33 @@ bool network_manager_t::accept_connection() {
     return true;
 }
 
+static bool send_all_bytes(intptr_t sock_val, const char* data, int len) {
+    if (sock_val == -1 || !data || len <= 0) return false;
+    SOCKET s = static_cast<SOCKET>(sock_val);
+    int total = 0;
+    while (total < len) {
+        int sent = send(s, data + total, len - total, 0);
+        if (sent > 0) {
+            total += sent;
+            continue;
+        }
+        fd_set write_fds;
+        FD_ZERO(&write_fds);
+        FD_SET(s, &write_fds);
+        timeval tv{ 2, 0 };
+        int sel = select(static_cast<int>(s) + 1, nullptr, &write_fds, nullptr, &tv);
+        if (sel <= 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool network_manager_t::send_handshake_14() {
     if (m_socket == -1) return false;
     char buf[14];
     std::memcpy(buf, "u can connect\0", 14);
-    int sent = send(static_cast<SOCKET>(m_socket), buf, 14, 0);
-    return (sent == 14);
+    return send_all_bytes(m_socket, buf, 14);
 }
 
 bool network_manager_t::receive_handshake_14() {
@@ -460,10 +481,9 @@ bool network_manager_t::receive_handshake_14() {
 
 bool network_manager_t::send_slots_77(const net_handshake_77_t& packet) {
     if (m_socket == -1) return false;
-    int sent = send(static_cast<SOCKET>(m_socket),
-                    reinterpret_cast<const char*>(&packet),
-                    LF2_HANDSHAKE_77_LEN, 0);
-    return (sent == static_cast<int>(LF2_HANDSHAKE_77_LEN));
+    return send_all_bytes(m_socket,
+                          reinterpret_cast<const char*>(&packet),
+                          static_cast<int>(LF2_HANDSHAKE_77_LEN));
 }
 
 bool network_manager_t::receive_slots_77(net_handshake_77_t& out_packet) {
@@ -479,10 +499,9 @@ bool network_manager_t::send_prng_seed_3001(const uint8_t* table_3000) {
     net_prng_seed_packet_t pkt{};
     pkt.tag = 0x01;
     std::memcpy(pkt.seed_table, table_3000, 3000);
-    int sent = send(static_cast<SOCKET>(m_socket),
-                    reinterpret_cast<const char*>(&pkt),
-                    LF2_PRNG_SEED_LEN, 0);
-    return (sent == static_cast<int>(LF2_PRNG_SEED_LEN));
+    return send_all_bytes(m_socket,
+                          reinterpret_cast<const char*>(&pkt),
+                          static_cast<int>(LF2_PRNG_SEED_LEN));
 }
 
 bool network_manager_t::receive_prng_seed_3001(uint8_t* out_table_3000) {

@@ -48,12 +48,19 @@ enum VirtualKey : uint8_t {
     VK_LF2_CONTROL     = 0x11,
     VK_LF2_MENU        = 0x12, // Alt
     VK_LF2_PAUSE       = 0x13,
+    VK_LF2_CAPSLOCK    = 0x14,
     VK_LF2_ESCAPE      = 0x1B,
     VK_LF2_SPACE       = 0x20,
+    VK_LF2_PAGEUP      = 0x21,
+    VK_LF2_PAGEDOWN    = 0x22,
+    VK_LF2_END         = 0x23,
+    VK_LF2_HOME        = 0x24,
     VK_LF2_LEFT        = 0x25,
     VK_LF2_UP          = 0x26,
     VK_LF2_RIGHT       = 0x27,
     VK_LF2_DOWN        = 0x28,
+    VK_LF2_INSERT      = 0x2D,
+    VK_LF2_DELETE      = 0x2E,
     VK_LF2_NUMPAD0     = 0x60,
     VK_LF2_NUMPAD1     = 0x61,
     VK_LF2_NUMPAD2     = 0x62,
@@ -420,6 +427,8 @@ public:
     const std::vector<std::string>& get_replay_files() const { return m_replay_files; }
     void set_replay_dir(const std::string& dir) { m_replay_dir = dir; }
     const std::string& get_replay_dir() const { return m_replay_dir; }
+    int32_t get_replay_cursor() const { return m_replay_cursor; }
+    int32_t get_replay_scroll() const { return m_replay_scroll; }
     bool start_replay_playback(const std::string& filepath);
     const std::string& get_replay_author() const { return m_replay_author; }
     const std::string& get_replay_info() const { return m_replay_info; }
@@ -451,8 +460,9 @@ public:
     int32_t get_difficulty() const { return m_difficulty; }
 
 private:
-    void on_key_down(uint8_t vk);
+    void on_key_down(uint8_t vk, bool is_repeat = false);
     void on_key_up(uint8_t vk);
+    void restore_replay_backup();
     uint8_t sdl_key_to_vk(SDL_Keycode key, SDL_Scancode scancode);
 
     // Scene lifecycle updates and renders
@@ -611,6 +621,7 @@ private:
     // Volume level (0..1000, step 50), HUD display timer & recording notifications (0x004028A0)
     int32_t         m_volume_level{1000};
     int32_t         m_volume_display_timer{0};
+    bool            m_vol_handled_this_frame{false};
     int32_t         m_rec_notify_state{0};
     int32_t         m_rec_notify_timer{0};
     std::string     m_rec_notify_filename;
@@ -666,6 +677,7 @@ private:
     std::string                 m_replay_dir{"recording"};
     std::vector<std::string>    m_replay_files;
     int32_t                     m_replay_cursor{0};
+    int32_t                     m_replay_scroll{0};
     replay_backup_state_t       m_replay_backup{};
     std::string                 m_replay_author;
     std::string                 m_replay_info;
