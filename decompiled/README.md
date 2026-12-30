@@ -7,6 +7,15 @@ The archive contains the following suites and extracted artifacts:
 ```text
 decompiled/
 ├── README.md        # Master directory index & architectural overview
+├── ASM/             # Pristine bare Ghidra x86-32 disassembly listings (mirrors RAW)
+│   ├── README.md    # Dedicated documentation for the bare assembly archive
+│   ├── app/
+│   ├── audio/
+│   ├── core/
+│   ├── data/
+│   ├── gameplay/
+│   ├── graphics/
+│   └── net/
 ├── RAW/             # Pristine, untouched Ghidra decompiler exports
 │   ├── README.md    # Dedicated documentation for the raw forensic suite
 │   ├── app/
@@ -28,6 +37,7 @@ decompiled/
 │   ├── gameplay/
 │   ├── graphics/
 │   └── net/
+├── verify_asm_entries.py # Automated entry-address verifier for ASM listings
 ├── verify_raw_entries.py # Automated entry-address verifier for RAW exports
 └── resources/       # Embedded PE resources extracted from the binary
     ├── icon/        # Application icon (lf2.ico)
@@ -38,6 +48,10 @@ decompiled/
 ---
 
 ## Suite Summary & Documentation
+
+- **[`decompiled/ASM/`](ASM/README.md):**
+  Houses the 185 pristine bare x86-32 disassembly listings exported directly from `lf2.exe` via Ghidra headless (`tools/export_asm.py`), mirroring `RAW/` 1:1 and verified via [`verify_asm_entries.py`](verify_asm_entries.py). Preserves instruction bytes, register moves (`ECX`/`PUSH`), symbols, and probed ASCII string literals omitted by C decompilation.
+  *Read the full guide: [ASM/README.md](ASM/README.md)*
 
 - **[`decompiled/RAW/`](RAW/README.md):**
   Houses the 185 pristine decompiler exports directly as emitted by Ghidra, verified 1:1 against genuine function entry points in `lf2.exe` via [`verify_raw_entries.py`](verify_raw_entries.py). Preserves raw `DAT_` pointers, synthetic registers (`in_ECX`), and original formatting without hand-written shortcuts. Serves as immutable forensic evidence for mathematical validation.
