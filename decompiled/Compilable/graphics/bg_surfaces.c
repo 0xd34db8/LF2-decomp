@@ -125,7 +125,7 @@ void FUN_00415160(int x, int y, int w, int h, uint32_t color)
 #endif
 }
 
-// FUNCTION: LF2 0x0041a050
+// PARTIAL: LF2 0x0041a050
 void FUN_0041a050(void *dest_surface)
 {
     FUN_0043f010(0xfa - DAT_00450bc4 / 100, 0x78, -1, 0, 0, dest_surface);

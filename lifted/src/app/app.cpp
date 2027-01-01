@@ -753,7 +753,7 @@ void app_t::on_key_up(uint8_t vk) {
     m_key_states[vk] = 'u';
 }
 
-// VERIFIED: LF2 0x0043e9a0
+// PARTIAL: LF2 0x0043e9a0
 void app_t::process_events() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -1027,7 +1027,7 @@ void app_t::render_title() {
     m_graphics.draw_text("http://www.LittleFighter.com", 540, 509, 120, 160, 220, 1);
 }
 
-// VERIFIED: LF2 0x00431d10
+// PARTIAL: LF2 0x00431d10
 void app_t::update_mode_select() {
     const menu_input_triggers_t trig = poll_menu_input();
 
@@ -1555,7 +1555,7 @@ std::string app_t::format_charmenu_replay_path(int mode, int stage) {
     return "recording\\" + replay_recorder_t::generate_filename(mode, stage);
 }
 
-// VERIFIED: LF2 0x00429730
+// PARTIAL: LF2 0x00429730
 void app_t::render_char_select() {
     m_graphics.draw_rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT, 0, 0, 16, 255, true);
 
@@ -2289,7 +2289,7 @@ void app_t::dispatch_replay_fkey_flags(const replay_frame_10_t& rec, replay_fram
     if (rec.func_flags & REPLAY_FKEY_F9) dispatch_fkey_action(VK_LF2_F9, rec_out);
 }
 
-// VERIFIED: LF2 0x0041bc90
+// PARTIAL: LF2 0x0041bc90
 void app_t::step_battle_frame() {
     // 1. Two-frame input phase alternation (0 <-> 1) & phase-0 pause latch
     m_input_phase = (m_input_phase + 1) & 1;
@@ -3832,7 +3832,7 @@ void app_t::trigger_recording_notify(int32_t state, const std::string& filename)
     }
 }
 
-// VERIFIED: LF2 0x0041a5a0
+// PARTIAL: LF2 0x0041a5a0
 void app_t::render_battle() {
     if (!m_renderer) return;
     m_graphics.fill_surface(0);

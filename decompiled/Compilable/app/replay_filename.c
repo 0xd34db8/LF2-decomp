@@ -57,7 +57,7 @@ void func_0042d080_replay_filename(int mode, int stage) {
     g_recording_state = 1; // "Start recording..."
 }
 
-// FUNCTION: LF2 0x00429730
+// PARTIAL: LF2 0x00429730
 void FUN_00429730(void)
 {
     func_0042d080_replay_filename(g_game_mode, g_stage_number);

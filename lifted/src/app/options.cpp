@@ -351,7 +351,7 @@ void options_ui_t::toggle_fullscreen(app_t* app) {
     }
 }
 
-// VERIFIED: LF2 0x004246b0
+// PARTIAL: LF2 0x004246b0
 bool options_ui_t::handle_event(const SDL_Event& event, app_t* app) {
     if (event.type == SDL_KEYDOWN) {
         SDL_Keycode sym = event.key.keysym.sym;

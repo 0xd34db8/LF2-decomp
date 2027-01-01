@@ -7,7 +7,7 @@
  * Extracted from LF2 v1.9c / v2.0a (0x0041ae60, 0x0041b130).
  */
 
-// FUNCTION: LF2 0x0041ae60
+// PARTIAL: LF2 0x0041ae60
 void FUN_0041ae60(void)
 {
     global_t *global = (global_t *)in_ECX;

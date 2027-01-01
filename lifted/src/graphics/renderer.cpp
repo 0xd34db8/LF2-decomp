@@ -575,7 +575,7 @@ void renderer_t::draw_background(const background_t* bg, int32_t camera_x, int32
     s_bg_anim_counter++;
 }
 
-// VERIFIED: LF2 0x0041a050
+// PARTIAL: LF2 0x0041a050
 void renderer_t::draw_default_arena_bg(int32_t camera_x,
                                        SDL_Texture* sky_tex,
                                        SDL_Texture* building_tex,
@@ -686,7 +686,7 @@ void renderer_t::draw_text(const std::string& text, int32_t x, int32_t y,
     }
 }
 
-// VERIFIED: LF2 0x00423940
+// PARTIAL: LF2 0x00423940
 size_t renderer_t::draw_text_box(std::string& text, int32_t x, int32_t y,
                                  int32_t max_cols, int32_t max_rows,
                                  int32_t font_style, bool show_cursor) {
@@ -755,7 +755,7 @@ size_t renderer_t::draw_text_box(std::string& text, int32_t x, int32_t y,
     return idx;
 }
 
-// VERIFIED: LF2 0x00423a70
+// PARTIAL: LF2 0x00423a70
 size_t renderer_t::draw_text_shadow(std::string& text, int32_t x, int32_t y,
                                     int32_t max_cols, int32_t max_rows,
                                     int32_t font_style, bool show_cursor) {
@@ -810,7 +810,7 @@ hud_panel_metrics_t renderer_t::compute_hud_panel_metrics(const global_t* world,
     return m;
 }
 
-// VERIFIED: LF2 0x0041ae60
+// PARTIAL: LF2 0x0041ae60
 void renderer_t::draw_hud_panels(const global_t* world, int32_t counter_12) {
     if (!m_renderer || !world) return;
 
@@ -948,7 +948,7 @@ std::string renderer_t::format_hud_status(int32_t game_mode, int32_t stage_num, 
     return label;
 }
 
-// VERIFIED: LF2 0x0041b130
+// PARTIAL: LF2 0x0041b130
 void renderer_t::draw_hud_status(int32_t game_mode, int32_t stage_num, int32_t difficulty,
                                  bool show_hint, std::string* out_label,
                                  int32_t* out_x, int32_t* out_y) {

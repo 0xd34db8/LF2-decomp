@@ -208,7 +208,7 @@ std::string survival_manager_t::generate_replay_filename() const {
     return std::string(buf);
 }
 
-// VERIFIED: LF2 0x00437220
+// PARTIAL: LF2 0x00437220
 void survival_manager_t::update_curtain_step(bool action_key_pressed) {
     // 1:1 with 0x00437220 state machine
     m_anim_tick = (m_anim_tick + 1) % 10;

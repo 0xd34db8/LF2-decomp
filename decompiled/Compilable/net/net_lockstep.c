@@ -353,7 +353,7 @@ int func_0041c5f0_net_lockstep(void)
  * transforms, regeneration, opoint spawner, weapon break shards, team orders,
  * ice/fire FX, and end-of-frame spatialized sound dispatch.
  */
-// FUNCTION: LF2 0x0041bc90
+// PARTIAL: LF2 0x0041bc90
 int lf2_battle_frame_tick(global_t *global, int *game_mode)
 {
     if (!global || !game_mode) {

@@ -22,7 +22,7 @@ std::string format_replay_time_segment(int32_t frames) {
 
 } // namespace
 
-// VERIFIED: LF2 0x0041b390
+// PARTIAL: LF2 0x0041b390
 replay_hud_layout_t render_replay_hud(renderer_t* renderer,
                                       int32_t game_mode,
                                       int32_t total_frames,
@@ -349,7 +349,7 @@ int present_backbuffer(renderer_t& renderer, int present_mode) {
     return present_mode;
 }
 
-// VERIFIED: LF2 0x004242e0
+// PARTIAL: LF2 0x004242e0
 bool loading_progress_tick(loading_progress_state_t& state,
                            renderer_t* renderer,
                            const char* status_text,
